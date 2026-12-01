@@ -122,15 +122,24 @@ async fn start_device_login(ctx: &Ctx) -> Result<StartResponse, CliError> {
         .await
         .map_err(|e| CliError::Transport(e.to_string()))?;
     if !start_res.status().is_success() {
-        return Err(CliError::Other(format!(
-            "device start failed: HTTP {}",
-            start_res.status()
-        )));
+        return Err(device_http_error(start_res.status()));
     }
     start_res
         .json()
         .await
         .map_err(|e| CliError::Transport(format!("invalid device start JSON: {e}")))
+}
+
+fn device_http_error(status: reqwest::StatusCode) -> CliError {
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return CliError::RateLimited {
+            retry_after_secs: 30,
+        };
+    }
+    if status.is_server_error() {
+        return CliError::BackendUnavailable(status.as_u16().to_string());
+    }
+    CliError::Other(format!("device start failed: HTTP {status}"))
 }
 
 fn persist_pending_start(ctx: &Ctx, started: &StartResponse) -> Result<(), CliError> {
@@ -218,6 +227,11 @@ async fn poll_for_token(ctx: &Ctx, started: &StartResponse) -> Result<StoredSess
             .send()
             .await
             .map_err(|e| CliError::Transport(e.to_string()))?;
+        if response.status().is_server_error()
+            || response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
+        {
+            return Err(device_http_error(response.status()));
+        }
         if response.status().is_success() {
             let body: TokenSuccess = response
                 .json()
@@ -378,6 +392,14 @@ mod tests {
             Some(ctx.deslicer_api_url.as_str())
         );
         assert!(session.cli_session_token.starts_with("dslcli_"));
+    }
+
+    #[test]
+    fn device_start_503_is_retryable() {
+        let err = device_http_error(reqwest::StatusCode::SERVICE_UNAVAILABLE);
+        assert!(matches!(err, CliError::BackendUnavailable(_)));
+        assert_eq!(err.exit_code(), 10);
+        assert!(err.retryable());
     }
 
     #[test]
