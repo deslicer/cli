@@ -39,7 +39,9 @@ pub(crate) fn map_observer_error_with_auth(
         // (exit 8). Exit 8 stays on the OIDC/CI-platform path only (issue #263).
         400 => CliError::InvalidInput(message),
         403 => {
-            if mentions_human_approval(body) {
+            if is_path_not_allowed(body) {
+                CliError::EndpointNotAvailable(message)
+            } else if mentions_human_approval(body) {
                 CliError::HumanApprovalRequired(message)
             } else if mentions_worker_plane(body) {
                 CliError::Other(worker_plane_message(&message))
@@ -171,6 +173,18 @@ fn is_repo_not_allowlisted_message(message: &str) -> bool {
     ]
     .iter()
     .any(|phrase| lowered.contains(phrase))
+}
+
+fn is_path_not_allowed(body: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("error")
+                .and_then(|field| field.as_str())
+                .map(str::to_owned)
+        })
+        .is_some_and(|code| code == "path_not_allowed")
 }
 
 fn forbidden_message(body: &str) -> String {
@@ -432,6 +446,19 @@ mod tests {
         );
         assert!(matches!(err, CliError::InvalidInput(_)));
         assert_eq!(err.exit_code(), 2);
+    }
+
+    #[test]
+    fn path_not_allowed_is_endpoint_not_available() {
+        let err = map_observer_error_with_auth(
+            reqwest::StatusCode::FORBIDDEN,
+            r#"{"error":"path_not_allowed"}"#,
+            None,
+            AuthRejectionKind::Oidc,
+            "api/v1/catalog",
+        );
+        assert!(matches!(err, CliError::EndpointNotAvailable(_)), "{err}");
+        assert_eq!(err.exit_code(), 15);
     }
 
     #[test]

@@ -440,17 +440,7 @@ pub async fn run(ctx: Ctx, args: Args) -> i32 {
     };
 
     if session.is_device_session() {
-        return map_cli_error(
-            format,
-            CliError::Other(
-                "`change plan` without --source-dir starts a git-sourced compile. \
-             Device sessions have no repository credentials. Use CI with Path A OIDC, \
-             or connect the GitHub App and bind the environment in the portal. \
-             Bundle upload (`--source-dir`) is only for direct-mode tenants, not \
-             git-backed change management."
-                    .into(),
-            ),
-        );
+        return map_cli_error(format, device_session_git_plan_error());
     }
 
     // Direct mode: talking to Observer with a tools-scope key rather than through
@@ -471,6 +461,17 @@ pub async fn run(ctx: Ctx, args: Args) -> i32 {
         Ok(code) => code,
         Err(err) => map_cli_error(format, err),
     }
+}
+
+/// Device sessions cannot mint repository credentials for a git compile.
+/// Exit 7 (`auth.git_backed_change_management`), not `auth.oidc`.
+pub(crate) fn device_session_git_plan_error() -> CliError {
+    CliError::GitBackedChangeManagement(
+        "`change plan` without --source-dir starts a git-sourced compile. \
+         Device sessions have no repository credentials. Use CI with a bound GitHub App, \
+         or pass --source-dir only for a direct-mode bundle upload."
+            .into(),
+    )
 }
 
 fn environments_for_plan(explicit: Option<&str>, discovered: Vec<String>) -> Vec<Option<String>> {
@@ -724,7 +725,19 @@ async fn emit_ready_plan(
 
 #[cfg(test)]
 mod tests {
-    use super::{environments_for_plan, parse_acs_stack_destination};
+    use super::{
+        device_session_git_plan_error, environments_for_plan, parse_acs_stack_destination,
+    };
+    use crate::reporting::{cli_error_code, cli_error_hint};
+
+    #[test]
+    fn device_session_git_plan_is_exit_7_not_oidc() {
+        let err = device_session_git_plan_error();
+        assert_eq!(err.exit_code(), 7);
+        assert_eq!(cli_error_code(&err), "auth.git_backed_change_management");
+        assert!(!err.to_string().contains("OIDC"));
+        assert!(cli_error_hint(&err).is_some());
+    }
 
     #[test]
     fn acs_destination_parses_stack_name() {

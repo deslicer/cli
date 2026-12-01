@@ -1,6 +1,6 @@
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::commands::auth::format::print_output;
@@ -49,6 +49,15 @@ pub async fn login_device_session_with_poll(
     ctx: &Ctx,
     poll: bool,
 ) -> Result<StoredSession, CliError> {
+    if poll {
+        if let Some(saved) = load_pending_device(ctx)? {
+            if interactive::is_non_interactive() {
+                print_device_pending(ctx, &saved);
+            }
+            return finish_poll(ctx, &saved).await;
+        }
+    }
+
     let start_url = join_api(&ctx.deslicer_api_url, "api/cli/device/start")?;
     crate::http::assert_url_allowed(&start_url)?;
     let http = crate::http::client();
@@ -62,10 +71,7 @@ pub async fn login_device_session_with_poll(
         .await
         .map_err(|e| CliError::Transport(e.to_string()))?;
     if !start_res.status().is_success() {
-        return Err(CliError::Other(format!(
-            "device start failed: HTTP {}",
-            start_res.status()
-        )));
+        return Err(device_http_error(start_res.status()));
     }
     let started: StartResponse = start_res
         .json()
@@ -76,6 +82,7 @@ pub async fn login_device_session_with_poll(
     maybe_open_browser(ctx, &started);
 
     if !poll {
+        save_pending_device(ctx, &started)?;
         print_device_pending(ctx, &started);
         return Err(CliError::AuthPending(device_pending_message()));
     }
@@ -87,7 +94,35 @@ pub async fn login_device_session_with_poll(
         print_device_pending(ctx, &started);
     }
 
-    poll_for_token(ctx, &started).await
+    finish_poll(ctx, &started).await
+}
+
+fn device_http_error(status: reqwest::StatusCode) -> CliError {
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return CliError::RateLimited {
+            retry_after_secs: 30,
+        };
+    }
+    if status.is_server_error() {
+        return CliError::BackendUnavailable(status.as_u16().to_string());
+    }
+    CliError::Other(format!("device start failed: HTTP {status}"))
+}
+
+async fn finish_poll(ctx: &Ctx, started: &StartResponse) -> Result<StoredSession, CliError> {
+    let result = poll_for_token(ctx, started).await;
+    match &result {
+        Ok(_) => clear_pending_device(),
+        Err(CliError::Other(msg))
+            if msg.contains("expired")
+                || msg.contains("denied")
+                || msg.contains("device token") =>
+        {
+            clear_pending_device();
+        }
+        _ => {}
+    }
+    result
 }
 
 fn print_device_instructions(started: &StartResponse) {
@@ -147,6 +182,95 @@ fn device_pending_message() -> String {
         .to_string()
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+struct PendingDeviceLogin {
+    device_code: String,
+    user_code: String,
+    verification_uri: String,
+    #[serde(default)]
+    verification_uri_complete: Option<String>,
+    interval: u64,
+    expires_in: u64,
+    started_unix: u64,
+    api_url: String,
+}
+
+fn pending_device_path() -> Result<std::path::PathBuf, CliError> {
+    let creds = crate::token_store::default_credentials_path()?;
+    let dir = creds
+        .parent()
+        .ok_or_else(|| CliError::Other("credentials path has no parent".into()))?;
+    Ok(dir.join("device-pending.json"))
+}
+
+fn save_pending_device(ctx: &Ctx, started: &StartResponse) -> Result<(), CliError> {
+    let path = pending_device_path()?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| CliError::Other(format!("create config dir: {e}")))?;
+    }
+    let pending = PendingDeviceLogin {
+        device_code: started.device_code.clone(),
+        user_code: started.user_code.clone(),
+        verification_uri: started.verification_uri.clone(),
+        verification_uri_complete: started.verification_uri_complete.clone(),
+        interval: started.interval,
+        expires_in: started.expires_in,
+        started_unix: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+        api_url: ctx.deslicer_api_url.to_string(),
+    };
+    let bytes = serde_json::to_vec(&pending)
+        .map_err(|e| CliError::Other(format!("encode pending device login: {e}")))?;
+    crate::token_store::write_private_file(&path, &bytes)
+}
+
+fn load_pending_device(ctx: &Ctx) -> Result<Option<StartResponse>, CliError> {
+    let path = pending_device_path()?;
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(CliError::Other(format!("read pending device login: {err}"))),
+    };
+    let pending: PendingDeviceLogin = match serde_json::from_slice(&bytes) {
+        Ok(pending) => pending,
+        Err(_) => {
+            clear_pending_device();
+            return Ok(None);
+        }
+    };
+    if pending.api_url.trim_end_matches('/') != ctx.deslicer_api_url.as_str().trim_end_matches('/')
+    {
+        return Ok(None);
+    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    if now.saturating_sub(pending.started_unix) >= pending.expires_in {
+        clear_pending_device();
+        return Ok(None);
+    }
+    Ok(Some(StartResponse {
+        device_code: pending.device_code,
+        user_code: pending.user_code,
+        verification_uri: pending.verification_uri,
+        verification_uri_complete: pending.verification_uri_complete,
+        interval: pending.interval,
+        expires_in: pending
+            .expires_in
+            .saturating_sub(now.saturating_sub(pending.started_unix)),
+    }))
+}
+
+fn clear_pending_device() {
+    if let Ok(path) = pending_device_path() {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 async fn poll_for_token(ctx: &Ctx, started: &StartResponse) -> Result<StoredSession, CliError> {
     let token_url = join_api(&ctx.deslicer_api_url, "api/cli/device/token")?;
     crate::http::assert_url_allowed(&token_url)?;
@@ -163,6 +287,11 @@ async fn poll_for_token(ctx: &Ctx, started: &StartResponse) -> Result<StoredSess
             .send()
             .await
             .map_err(|e| CliError::Transport(e.to_string()))?;
+        if response.status().is_server_error()
+            || response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
+        {
+            return Err(device_http_error(response.status()));
+        }
         if response.status().is_success() {
             let body: TokenSuccess = response
                 .json()
@@ -287,6 +416,72 @@ mod tests {
             Some(ctx.deslicer_api_url.as_str())
         );
         assert!(session.cli_session_token.starts_with("dslcli_"));
+    }
+
+    #[test]
+    fn device_start_503_is_retryable() {
+        let err = device_http_error(reqwest::StatusCode::SERVICE_UNAVAILABLE);
+        assert!(matches!(err, CliError::BackendUnavailable(_)));
+        assert_eq!(err.exit_code(), 10);
+        assert!(err.retryable());
+    }
+
+    #[tokio::test]
+    async fn wait_resumes_the_code_from_no_wait() {
+        let dir =
+            std::env::temp_dir().join(format!("deslicer-device-pending-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let previous = std::env::var("DESLICER_CONFIG_DIR").ok();
+        std::env::set_var("DESLICER_CONFIG_DIR", &dir);
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/cli/device/start"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "device_code": "devcode1234567890abcd",
+                "user_code": "CQGX-BD7D",
+                "verification_uri": "https://ops.deslicer.show/dashboard/cli-auth",
+                "verification_uri_complete": "https://ops.deslicer.show/dashboard/cli-auth?user_code=CQGX-BD7D",
+                "interval": 1,
+                "expires_in": 600
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/cli/device/token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "cli_session_token": format!("dslcli_{}", "cd".repeat(32)),
+                "expires_at": "2099-01-01T00:00:00.000Z",
+                "tenant_id": "tenant-1",
+                "display_name": "Ada",
+                "tenant_slug": "dap-102"
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let ctx = Ctx {
+            deslicer_api_url: Url::parse(&format!("{}/", server.uri())).unwrap(),
+            observer_api_url: None,
+            ci_override: None,
+            log_format: LogFormat::Json,
+        };
+        let pending = login_device_session_with_poll(&ctx, false)
+            .await
+            .unwrap_err();
+        assert_eq!(pending.exit_code(), 4);
+        let session = login_device_session_with_poll(&ctx, true).await.unwrap();
+        assert_eq!(session.display_name, "Ada");
+        assert!(!pending_device_path().unwrap().exists());
+
+        if let Some(previous) = previous {
+            std::env::set_var("DESLICER_CONFIG_DIR", previous);
+        } else {
+            std::env::remove_var("DESLICER_CONFIG_DIR");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

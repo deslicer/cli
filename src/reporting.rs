@@ -314,6 +314,9 @@ pub fn cli_error_hint(err: &CliError) -> Option<&'static str> {
         CliError::EndpointNotAvailable(_) => Some(
             "this Observer does not expose the requested API route; upgrade the backend or check --observer-api-url",
         ),
+        CliError::GitBackedChangeManagement(_) => Some(
+            "a device session cannot start a git compile; use CI with a bound GitHub App, or --source-dir for a direct-mode bundle",
+        ),
         CliError::PlanNotFound(_) => Some("check the plan id or list plans"),
         CliError::ValidationReportMissing(_) => Some(
             "the plan has no validation report yet; check change status, or run change validate without --report-only after compile succeeds",
