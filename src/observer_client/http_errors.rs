@@ -457,7 +457,10 @@ mod tests {
             AuthRejectionKind::Oidc,
             "api/v1/catalog",
         );
-        assert!(matches!(err, CliError::EndpointNotAvailable(_)), "{err}");
+        assert!(
+            matches!(err, CliError::EndpointNotAvailable(_)),
+            "path_not_allowed must be endpoint.not_available"
+        );
         assert_eq!(err.exit_code(), 15);
     }
 
