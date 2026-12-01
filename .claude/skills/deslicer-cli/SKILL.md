@@ -95,7 +95,7 @@ Branch on the process exit code. The envelope field `error.exit_code` matches it
 
 \* Exit 4 is not retryable, except `code: auth.pending` after `auth login --no-wait`, where the envelope sets `retryable: true`. Hand the device code to a human, then run `auth login --wait` once on the same API URL. Do not spin on other exit 4s.
 
-`inventory validate` is separate: a bad environment file still prints a JSON report (`ok: false`, `issues`) and exits 1. Fix the file. Do not retry. A missing `.deslicer/environments/<stem>.yml` exits 1 `error.other` with no report. That is a local gap, not a logout.
+`inventory validate` is separate: a bad environment file still prints a JSON report (`ok: false`, `issues`) and exits 1. Fix the file. Do not retry. A missing `.deslicer/environments/<stem>.yml` exits 2 `usage.invalid_input` with no report. That is a local gap, not a logout.
 
 On `https://ops.deslicer.show`, exit 15 `endpoint.not_available` means that host has no route. Do not log in again. Seen for `routine`, `model`, `skill`, `billing`, `license`, `model byok`, `org roles`, `org teams`, `catalog`, `cloud stack`, `cloud stack credential`, `inventory apps`, `remediate analyse`, and `change jobs`. These reads succeed there: `change list`, `change show`, `change status`, `change validate --report-only`, `group list`, `inventory list`, `enroll list`, `agent list`, `doctor`, `docs`, `worker instructions`, `environment plan-matrix`, and `repo auth`.
 

@@ -310,9 +310,15 @@ pub fn cli_error_hint(err: &CliError) -> Option<&'static str> {
             Some("set GITHUB_REPOSITORY and GITHUB_SHA, or run in CI")
         }
         CliError::MissingArgument(_) => Some("see the error message for the required flag"),
+        CliError::InvalidInput(msg) if msg.contains("environment file not found") => Some(
+            "create .deslicer/environments/<stem>.yml, or pass --environment for a file that exists",
+        ),
+        CliError::InvalidInput(msg) if msg.contains("--dir") => {
+            Some("pass --dir pointing at the repository root")
+        }
         // Path detail lives in the error message; hint steers upgrade / URL check (issue #248).
         CliError::EndpointNotAvailable(_) => Some(
-            "this Observer does not expose the requested API route; upgrade the backend or check --observer-api-url",
+            "this host does not expose that API route; do not retry or log in again",
         ),
         CliError::GitBackedChangeManagement(_) => Some(
             "a device session cannot start a git compile; use CI with a bound GitHub App, or --source-dir for a direct-mode bundle",
@@ -711,8 +717,13 @@ mod tests {
         assert_eq!(value["error"]["next_command"], "deslicer auth status");
         let hint = value["error"]["hint"].as_str().unwrap_or("");
         assert!(
-            hint.contains("upgrade the backend") && hint.contains("--observer-api-url"),
-            "hint should steer upgrade / URL check, got {hint:?}"
+            hint.contains("does not expose") && !hint.contains("DESLICER_API_URL"),
+            "hint should not tell the caller to pass the URL again, got {hint:?}"
+        );
+        let message = value["error"]["message"].as_str().unwrap_or("");
+        assert!(
+            !message.contains("DESLICER_API_URL") && !message.contains("for example"),
+            "message should not tell the caller to pass the URL again, got {message:?}"
         );
         assert_eq!(value["error"]["retryable"], false);
     }
