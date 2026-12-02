@@ -2,6 +2,33 @@
 
 use clap::{CommandFactory, Parser};
 use deslicer_cli::cli::Cli;
+use std::ffi::OsString;
+use std::sync::Mutex;
+
+static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+/// Restores one process env var when dropped, including on panic.
+struct EnvVarGuard {
+    key: &'static str,
+    previous: Option<OsString>,
+}
+
+impl EnvVarGuard {
+    fn unset(key: &'static str) -> Self {
+        let previous = std::env::var_os(key);
+        std::env::remove_var(key);
+        Self { key, previous }
+    }
+}
+
+impl Drop for EnvVarGuard {
+    fn drop(&mut self) {
+        match self.previous.take() {
+            Some(value) => std::env::set_var(self.key, value),
+            None => std::env::remove_var(self.key),
+        }
+    }
+}
 
 #[test]
 fn top_level_help_documents_timeout_and_retries() {
@@ -55,19 +82,18 @@ fn default_deslicer_api_url_is_portal_origin() {
     assert_eq!(default, "https://deslicer.ai");
 
     let mut buf = Vec::new();
-    Cli::command().write_long_help(&mut buf).expect("write help");
+    Cli::command()
+        .write_long_help(&mut buf)
+        .expect("write help");
     let help = String::from_utf8(buf).expect("utf8");
     assert!(
         help.contains("[default: https://deslicer.ai]"),
         "top-level help missing the portal default:\n{help}"
     );
 
-    let previous = std::env::var("DESLICER_API_URL").ok();
-    std::env::remove_var("DESLICER_API_URL");
+    let _lock = ENV_LOCK.lock().unwrap();
+    let _env = EnvVarGuard::unset("DESLICER_API_URL");
     let cli = Cli::try_parse_from(["deslicer", "auth", "status"]).expect("parse");
-    if let Some(previous) = previous {
-        std::env::set_var("DESLICER_API_URL", previous);
-    }
     // `url::Url` stores an origin with a trailing slash. The clap string does not.
     assert_eq!(cli.deslicer_api_url.as_str(), "https://deslicer.ai/");
 }

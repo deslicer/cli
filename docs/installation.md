@@ -167,7 +167,8 @@ jobs:
           # Provided automatically when permissions.id-token: write is set:
           # ACTIONS_ID_TOKEN_REQUEST_URL
           # ACTIONS_ID_TOKEN_REQUEST_TOKEN
-          DESLICER_API_URL: https://deslicer.ai
+          # Set DESLICER_API_URL only for a non-SaaS portal. SaaS defaults to
+          # https://deslicer.ai.
 
       - name: Plan change
         run: deslicer change plan --environment production
@@ -214,7 +215,8 @@ steps:
     env:
       SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-      DESLICER_API_URL: https://deslicer.ai
+      # Set DESLICER_API_URL only for a non-SaaS portal. SaaS defaults to
+      # https://deslicer.ai.
 ```
 
 Enable **Allow scripts to access the OAuth token** on the job. Azure exposes OIDC via `SYSTEM_OIDCREQUESTURI` and `SYSTEM_ACCESSTOKEN`.
