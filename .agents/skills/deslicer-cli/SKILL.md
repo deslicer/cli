@@ -35,7 +35,7 @@ deslicer change plan --help
 
 `--help --json` is the same document as `schema` for that command. Prefer `schema` over help text: some flags still ship with a blank description. If the description is empty, do not invent a meaning. Read `docs/` or ask.
 
-Each command object includes `mutating` and `requires_yes`. Trust those fields.
+Each command object includes `mutating` and `requires_yes`. Trust those fields, then apply the corrections in [COMMANDS.md](COMMANDS.md). That file is the full command index: every path, whether it writes, whether it needs `--yes`, and what happened on ops.deslicer.show. Do not invent a command that is not in `schema`. A bare parent (`change upgrade`, `org settings`) is not an action. `change validate` is a read only with `--report-only`; without that flag it runs validation.
 
 ## JSON and errors
 
