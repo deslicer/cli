@@ -152,9 +152,15 @@ mod tests {
             "<!DOCTYPE html><html><body>404</body></html>",
             30,
         );
-        assert!(matches!(err, CliError::EndpointNotAvailable(_)), "{err}");
+        assert!(
+            matches!(err, CliError::EndpointNotAvailable(_)),
+            "html 404 must be endpoint.not_available"
+        );
         assert_eq!(err.exit_code(), 15);
-        assert!(!err.to_string().contains("for example"), "{err}");
+        assert!(
+            !err.to_string().contains("for example"),
+            "html 404 must not tell the caller to pass the URL again"
+        );
     }
 
     #[test]

@@ -40,7 +40,14 @@ pub(crate) fn map_observer_error_with_auth(
         400 => CliError::InvalidInput(message),
         403 => {
             if is_path_not_allowed(body) {
-                CliError::EndpointNotAvailable(message)
+                // Observer uses this code both when the route is absent and when
+                // the credential's path allowlist denies it. Say both, so the
+                // fixed "host does not expose that API route" line is not the
+                // only explanation.
+                CliError::EndpointNotAvailable(
+                    "path_not_allowed: this route is not on the host, or the credential's path allowlist denied it"
+                        .into(),
+                )
             } else if mentions_human_approval(body) {
                 CliError::HumanApprovalRequired(message)
             } else if mentions_worker_plane(body) {
@@ -462,6 +469,9 @@ mod tests {
             "path_not_allowed must be endpoint.not_available"
         );
         assert_eq!(err.exit_code(), 15);
+        let text = err.to_string();
+        assert!(text.contains("path allowlist"));
+        assert!(text.contains("path_not_allowed"));
     }
 
     #[test]
