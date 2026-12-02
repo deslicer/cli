@@ -23,7 +23,7 @@ pub struct Cli {
     #[arg(
         long,
         env = "DESLICER_API_URL",
-        default_value = "https://api.deslicer.ai",
+        default_value = "https://deslicer.ai",
         global = true
     )]
     pub deslicer_api_url: url::Url,

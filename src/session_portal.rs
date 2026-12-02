@@ -1,7 +1,7 @@
 //! Remember which portal issued the device session.
 //!
 //! Login talks to `--deslicer-api-url`, but later commands default that flag
-//! back to `https://api.deslicer.ai`. Agent runs live on the portal that
+//! back to `https://deslicer.ai`. Agent runs live on the portal that
 //! minted the session, so a show/enterprise login followed by a bare
 //! `deslicer agent` would otherwise POST to the SaaS host and get an HTML 404.
 
