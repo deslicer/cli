@@ -317,6 +317,9 @@ pub fn cli_error_hint(err: &CliError) -> Option<&'static str> {
             Some("pass --dir pointing at the repository root")
         }
         // Path detail lives in the error message; hint steers upgrade / URL check (issue #248).
+        CliError::EndpointNotAvailable(msg) if msg.contains("path_not_allowed") => Some(
+            "path_not_allowed is a missing route or a path allowlist denial; do not retry or log in again",
+        ),
         CliError::EndpointNotAvailable(_) => Some(
             "this host does not expose that API route; do not retry or log in again",
         ),
@@ -726,6 +729,20 @@ mod tests {
             "message should not tell the caller to pass the URL again, got {message:?}"
         );
         assert_eq!(value["error"]["retryable"], false);
+    }
+
+    #[test]
+    fn path_not_allowed_hint_keeps_the_allowlist_denial() {
+        let err = CliError::EndpointNotAvailable(
+            "path_not_allowed: this route is not on the host, or the credential's path allowlist denied it"
+                .into(),
+        );
+        let value = cli_error_json(&err);
+        let hint = value["error"]["hint"].as_str().unwrap_or("");
+        assert!(hint.contains("path allowlist"));
+        assert!(!hint.contains("DESLICER_API_URL"));
+        let message = value["error"]["message"].as_str().unwrap_or("");
+        assert!(message.contains("path allowlist"));
     }
 
     #[test]

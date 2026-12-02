@@ -51,9 +51,9 @@ pub async fn login_device_session_with_poll(
 ) -> Result<StoredSession, CliError> {
     if poll {
         if let Some(saved) = load_pending_device(ctx)? {
-            if interactive::is_non_interactive() {
-                print_device_pending(ctx, &saved);
-            }
+            // Resume must show the code and URL. An interactive login used to
+            // poll with no prompt and without opening the browser.
+            show_device_challenge(ctx, &saved);
             return finish_poll(ctx, &saved).await;
         }
     }
@@ -71,7 +71,7 @@ pub async fn login_device_session_with_poll(
         .await
         .map_err(|e| CliError::Transport(e.to_string()))?;
     if !start_res.status().is_success() {
-        return Err(device_http_error(start_res.status()));
+        return Err(device_http_error(start_res.status(), start_res.headers()));
     }
     let started: StartResponse = start_res
         .json()
@@ -97,10 +97,13 @@ pub async fn login_device_session_with_poll(
     finish_poll(ctx, &started).await
 }
 
-fn device_http_error(status: reqwest::StatusCode) -> CliError {
+fn device_http_error(
+    status: reqwest::StatusCode,
+    headers: &reqwest::header::HeaderMap,
+) -> CliError {
     if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
         return CliError::RateLimited {
-            retry_after_secs: 30,
+            retry_after_secs: crate::observer_client::retry_after_header(headers).unwrap_or(30),
         };
     }
     if status.is_server_error() {
@@ -109,20 +112,51 @@ fn device_http_error(status: reqwest::StatusCode) -> CliError {
     CliError::Other(format!("device start failed: HTTP {status}"))
 }
 
+enum PollError {
+    /// Transient failure. Leave `device-pending.json` so `--wait` can resume.
+    Keep(CliError),
+    /// The token endpoint rejected this device code. Drop the pending file.
+    Clear(CliError),
+}
+
 async fn finish_poll(ctx: &Ctx, started: &StartResponse) -> Result<StoredSession, CliError> {
-    let result = poll_for_token(ctx, started).await;
-    match &result {
-        Ok(_) => clear_pending_device(),
-        Err(CliError::Other(msg))
-            if msg.contains("expired")
-                || msg.contains("denied")
-                || msg.contains("device token") =>
-        {
+    match poll_for_token(ctx, started).await {
+        Ok(session) => {
             clear_pending_device();
+            Ok(session)
         }
-        _ => {}
+        Err(PollError::Clear(err)) => {
+            clear_pending_device();
+            Err(err)
+        }
+        Err(PollError::Keep(err)) => Err(err),
     }
-    result
+}
+
+/// `expired_token`, `access_denied`, and `invalid_grant` end this device code.
+/// Other token-endpoint codes stay pending until `expires_in`.
+fn token_terminal_error(code: &str) -> PollError {
+    let error = match code {
+        "expired_token" => {
+            CliError::Other("device code expired; run `deslicer auth login` again".into())
+        }
+        "access_denied" => CliError::Other("device login was denied in the portal".into()),
+        other => CliError::Other(format!("device token failed: {other}")),
+    };
+    if matches!(code, "expired_token" | "access_denied" | "invalid_grant") {
+        PollError::Clear(error)
+    } else {
+        PollError::Keep(error)
+    }
+}
+
+/// Human instructions on a TTY, plus the structured pending payload for agents.
+fn show_device_challenge(ctx: &Ctx, started: &StartResponse) {
+    print_device_instructions(started);
+    maybe_open_browser(ctx, started);
+    if interactive::is_non_interactive() {
+        print_device_pending(ctx, started);
+    }
 }
 
 fn print_device_instructions(started: &StartResponse) {
@@ -265,15 +299,20 @@ fn load_pending_device(ctx: &Ctx) -> Result<Option<StartResponse>, CliError> {
     }))
 }
 
+pub(crate) fn clear_pending_device_login() {
+    clear_pending_device();
+}
+
 fn clear_pending_device() {
     if let Ok(path) = pending_device_path() {
         let _ = std::fs::remove_file(path);
     }
 }
 
-async fn poll_for_token(ctx: &Ctx, started: &StartResponse) -> Result<StoredSession, CliError> {
-    let token_url = join_api(&ctx.deslicer_api_url, "api/cli/device/token")?;
-    crate::http::assert_url_allowed(&token_url)?;
+async fn poll_for_token(ctx: &Ctx, started: &StartResponse) -> Result<StoredSession, PollError> {
+    let token_url =
+        join_api(&ctx.deslicer_api_url, "api/cli/device/token").map_err(PollError::Keep)?;
+    crate::http::assert_url_allowed(&token_url).map_err(PollError::Keep)?;
     let http = crate::http::client();
     let deadline =
         Instant::now() + Duration::from_secs(started.expires_in.min(POLL_TIMEOUT.as_secs()));
@@ -286,19 +325,24 @@ async fn poll_for_token(ctx: &Ctx, started: &StartResponse) -> Result<StoredSess
             .json(&json!({ "device_code": started.device_code }))
             .send()
             .await
-            .map_err(|e| CliError::Transport(e.to_string()))?;
+            .map_err(|e| PollError::Keep(CliError::Transport(e.to_string())))?;
         if response.status().is_server_error()
             || response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
         {
-            return Err(device_http_error(response.status()));
+            return Err(PollError::Keep(device_http_error(
+                response.status(),
+                response.headers(),
+            )));
         }
         if response.status().is_success() {
-            let body: TokenSuccess = response
-                .json()
-                .await
-                .map_err(|e| CliError::Transport(format!("invalid device token JSON: {e}")))?;
-            let observer_api_url =
-                join_api(&ctx.deslicer_api_url, "api/cli/observer/")?.to_string();
+            let body: TokenSuccess = response.json().await.map_err(|e| {
+                PollError::Keep(CliError::Transport(format!(
+                    "invalid device token JSON: {e}"
+                )))
+            })?;
+            let observer_api_url = join_api(&ctx.deslicer_api_url, "api/cli/observer/")
+                .map_err(PollError::Keep)?
+                .to_string();
             return Ok(StoredSession {
                 cli_session_token: body.cli_session_token,
                 expires_at: body.expires_at,
@@ -318,24 +362,12 @@ async fn poll_for_token(ctx: &Ctx, started: &StartResponse) -> Result<StoredSess
             "slow_down" => {
                 interval = Duration::from_secs(err_body.interval.unwrap_or(interval.as_secs() + 5));
             }
-            "expired_token" => {
-                return Err(CliError::Other(
-                    "device code expired; run `deslicer auth login` again".into(),
-                ));
-            }
-            "access_denied" => {
-                return Err(CliError::Other(
-                    "device login was denied in the portal".into(),
-                ));
-            }
-            other => {
-                return Err(CliError::Other(format!("device token failed: {other}")));
-            }
+            code => return Err(token_terminal_error(code)),
         }
     }
-    Err(CliError::Other(
+    Err(PollError::Keep(CliError::Other(
         "timed out waiting for portal approval".into(),
-    ))
+    )))
 }
 
 pub(crate) fn join_api(base: &url::Url, path: &str) -> Result<url::Url, CliError> {
@@ -373,6 +405,28 @@ mod tests {
     use url::Url;
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    struct RestoreVar {
+        key: &'static str,
+        previous: Option<String>,
+    }
+
+    impl RestoreVar {
+        fn set(key: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
+            let previous = std::env::var(key).ok();
+            std::env::set_var(key, value);
+            Self { key, previous }
+        }
+    }
+
+    impl Drop for RestoreVar {
+        fn drop(&mut self) {
+            match self.previous.take() {
+                Some(previous) => std::env::set_var(self.key, previous),
+                None => std::env::remove_var(self.key),
+            }
+        }
+    }
 
     #[tokio::test]
     async fn login_polls_until_session_token() {
@@ -420,20 +474,72 @@ mod tests {
 
     #[test]
     fn device_start_503_is_retryable() {
-        let err = device_http_error(reqwest::StatusCode::SERVICE_UNAVAILABLE);
+        let err = device_http_error(
+            reqwest::StatusCode::SERVICE_UNAVAILABLE,
+            &reqwest::header::HeaderMap::new(),
+        );
         assert!(matches!(err, CliError::BackendUnavailable(_)));
         assert_eq!(err.exit_code(), 10);
         assert!(err.retryable());
     }
 
+    #[test]
+    fn device_start_429_uses_retry_after_header() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert(
+            reqwest::header::RETRY_AFTER,
+            reqwest::header::HeaderValue::from_static("17"),
+        );
+        let err = device_http_error(reqwest::StatusCode::TOO_MANY_REQUESTS, &headers);
+        assert!(matches!(
+            err,
+            CliError::RateLimited {
+                retry_after_secs: 17
+            }
+        ));
+        let fallback = device_http_error(
+            reqwest::StatusCode::TOO_MANY_REQUESTS,
+            &reqwest::header::HeaderMap::new(),
+        );
+        assert!(matches!(
+            fallback,
+            CliError::RateLimited {
+                retry_after_secs: 30
+            }
+        ));
+    }
+
+    #[test]
+    fn terminal_token_codes_clear_pending_and_other_codes_do_not() {
+        assert!(matches!(
+            token_terminal_error("expired_token"),
+            PollError::Clear(_)
+        ));
+        assert!(matches!(
+            token_terminal_error("access_denied"),
+            PollError::Clear(_)
+        ));
+        assert!(matches!(
+            token_terminal_error("invalid_grant"),
+            PollError::Clear(_)
+        ));
+        assert!(matches!(
+            token_terminal_error("temporarily_unavailable"),
+            PollError::Keep(_)
+        ));
+    }
+
     #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
     async fn wait_resumes_the_code_from_no_wait() {
+        let _env = crate::observer_token::ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let dir =
             std::env::temp_dir().join(format!("deslicer-device-pending-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let previous = std::env::var("DESLICER_CONFIG_DIR").ok();
-        std::env::set_var("DESLICER_CONFIG_DIR", &dir);
+        let _config = RestoreVar::set("DESLICER_CONFIG_DIR", &dir);
 
         let server = MockServer::start().await;
         Mock::given(method("POST"))
@@ -475,12 +581,124 @@ mod tests {
         let session = login_device_session_with_poll(&ctx, true).await.unwrap();
         assert_eq!(session.display_name, "Ada");
         assert!(!pending_device_path().unwrap().exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
-        if let Some(previous) = previous {
-            std::env::set_var("DESLICER_CONFIG_DIR", previous);
-        } else {
-            std::env::remove_var("DESLICER_CONFIG_DIR");
-        }
+    #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
+    async fn expired_token_clears_pending_and_server_error_keeps_it() {
+        let _env = crate::observer_token::ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let dir = std::env::temp_dir().join(format!(
+            "deslicer-device-pending-terminal-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let _config = RestoreVar::set("DESLICER_CONFIG_DIR", &dir);
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/cli/device/start"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "device_code": "devcode1234567890abcd",
+                "user_code": "CQGX-BD7D",
+                "verification_uri": "https://ops.deslicer.show/dashboard/cli-auth",
+                "interval": 1,
+                "expires_in": 600
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/cli/device/token"))
+            .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+                "error": "expired_token"
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let ctx = Ctx {
+            deslicer_api_url: Url::parse(&format!("{}/", server.uri())).unwrap(),
+            observer_api_url: None,
+            ci_override: None,
+            log_format: LogFormat::Json,
+        };
+        let pending = login_device_session_with_poll(&ctx, false)
+            .await
+            .unwrap_err();
+        assert!(matches!(pending, CliError::AuthPending(_)));
+        assert!(pending_device_path().unwrap().exists());
+        let expired = login_device_session_with_poll(&ctx, true)
+            .await
+            .unwrap_err();
+        assert!(matches!(expired, CliError::Other(_)));
+        assert!(!pending_device_path().unwrap().exists());
+
+        let down = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/cli/device/start"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "device_code": "devcode1234567890abcd",
+                "user_code": "CQGX-BD7D",
+                "verification_uri": "https://ops.deslicer.show/dashboard/cli-auth",
+                "interval": 1,
+                "expires_in": 600
+            })))
+            .expect(1)
+            .mount(&down)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/cli/device/token"))
+            .respond_with(ResponseTemplate::new(503))
+            .expect(1)
+            .mount(&down)
+            .await;
+        let down_ctx = Ctx {
+            deslicer_api_url: Url::parse(&format!("{}/", down.uri())).unwrap(),
+            observer_api_url: None,
+            ci_override: None,
+            log_format: LogFormat::Json,
+        };
+        let _ = login_device_session_with_poll(&down_ctx, false)
+            .await
+            .unwrap_err();
+        let kept = login_device_session_with_poll(&down_ctx, true)
+            .await
+            .unwrap_err();
+        assert!(matches!(kept, CliError::BackendUnavailable(_)));
+        assert!(pending_device_path().unwrap().exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
+    async fn logout_removes_pending_device_file() {
+        let _env = crate::observer_token::ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let dir = std::env::temp_dir().join(format!(
+            "deslicer-device-pending-logout-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let _config = RestoreVar::set("DESLICER_CONFIG_DIR", &dir);
+        let _store = RestoreVar::set("DESLICER_TOKEN_STORE", "file");
+        std::fs::write(dir.join("device-pending.json"), b"{}").unwrap();
+
+        let ctx = Ctx {
+            deslicer_api_url: Url::parse("https://ops.deslicer.show/").unwrap(),
+            observer_api_url: None,
+            ci_override: None,
+            log_format: LogFormat::Json,
+        };
+        let code =
+            crate::commands::auth::logout::run(ctx, crate::commands::auth::logout::Args {}).await;
+        assert_eq!(code, 0);
+        assert!(!dir.join("device-pending.json").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
