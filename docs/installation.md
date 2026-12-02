@@ -167,7 +167,7 @@ jobs:
           # Provided automatically when permissions.id-token: write is set:
           # ACTIONS_ID_TOKEN_REQUEST_URL
           # ACTIONS_ID_TOKEN_REQUEST_TOKEN
-          DESLICER_API_URL: https://api.deslicer.ai
+          DESLICER_API_URL: https://deslicer.ai
 
       - name: Plan change
         run: deslicer change plan --environment production
@@ -177,7 +177,7 @@ jobs:
 |----------|--------|
 | `ACTIONS_ID_TOKEN_REQUEST_URL` | GitHub Actions (automatic) |
 | `ACTIONS_ID_TOKEN_REQUEST_TOKEN` | GitHub Actions (automatic) |
-| `DESLICER_API_URL` | Optional override (default `https://api.deslicer.ai`) |
+| `DESLICER_API_URL` | Optional override (default `https://deslicer.ai`) |
 
 Set `--ci-platform github` only if auto-detection fails.
 
@@ -214,7 +214,7 @@ steps:
     env:
       SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-      DESLICER_API_URL: https://api.deslicer.ai
+      DESLICER_API_URL: https://deslicer.ai
 ```
 
 Enable **Allow scripts to access the OAuth token** on the job. Azure exposes OIDC via `SYSTEM_OIDCREQUESTURI` and `SYSTEM_ACCESSTOKEN`.
