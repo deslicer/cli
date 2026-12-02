@@ -429,7 +429,21 @@ mod tests {
     }
 
     #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
     async fn login_polls_until_session_token() {
+        // Success clears device-pending.json. Hold the shared env lock and a
+        // private config dir so that delete cannot land in another test's dir.
+        let _env = crate::observer_token::ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let dir = std::env::temp_dir().join(format!(
+            "deslicer-device-pending-poll-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let _config = RestoreVar::set("DESLICER_CONFIG_DIR", &dir);
+
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path("/api/cli/device/start"))
@@ -470,6 +484,7 @@ mod tests {
             Some(ctx.deslicer_api_url.as_str())
         );
         assert!(session.cli_session_token.starts_with("dslcli_"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -741,7 +756,19 @@ mod tests {
     }
 
     #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
     async fn no_wait_prints_pending_and_returns_auth_pending() {
+        let _env = crate::observer_token::ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let dir = std::env::temp_dir().join(format!(
+            "deslicer-device-pending-no-wait-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let _config = RestoreVar::set("DESLICER_CONFIG_DIR", &dir);
+
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path("/api/cli/device/start"))
@@ -768,10 +795,23 @@ mod tests {
         assert!(matches!(err, CliError::AuthPending(_)));
         assert_eq!(err.exit_code(), 4);
         assert!(err.retryable());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
     async fn login_persists_tenant_slug_from_token() {
+        let _env = crate::observer_token::ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let dir = std::env::temp_dir().join(format!(
+            "deslicer-device-pending-slug-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let _config = RestoreVar::set("DESLICER_CONFIG_DIR", &dir);
+
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path("/api/cli/device/start"))
@@ -809,5 +849,6 @@ mod tests {
             session.deslicer_api_url.as_deref(),
             Some(ctx.deslicer_api_url.as_str())
         );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
