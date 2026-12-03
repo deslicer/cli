@@ -690,6 +690,50 @@ mod tests {
 
     #[tokio::test]
     #[allow(clippy::await_holding_lock)]
+    async fn poll_timeout_keeps_pending_device_file() {
+        let _env = crate::observer_token::ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let dir = std::env::temp_dir().join(format!(
+            "deslicer-device-pending-timeout-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let _config = RestoreVar::set("DESLICER_CONFIG_DIR", &dir);
+
+        let ctx = Ctx {
+            deslicer_api_url: Url::parse("http://127.0.0.1:9/").unwrap(),
+            observer_api_url: None,
+            ci_override: None,
+            log_format: LogFormat::Json,
+        };
+        let started = StartResponse {
+            device_code: "devcode1234567890abcd".into(),
+            user_code: "CQGX-BD7D".into(),
+            verification_uri: "http://127.0.0.1:9/cli-auth".into(),
+            verification_uri_complete: None,
+            interval: 1,
+            expires_in: 600,
+        };
+        save_pending_device(&ctx, &started).unwrap();
+        let path = pending_device_path().unwrap();
+        assert!(path.exists());
+
+        // expires_in 0 ends the poll before any request. The on-disk file still
+        // has the saved lifetime, and a timeout must not delete it.
+        let timing_out = StartResponse {
+            expires_in: 0,
+            ..started
+        };
+        let timed_out = finish_poll(&ctx, &timing_out).await.unwrap_err();
+        assert!(matches!(timed_out, CliError::Other(ref msg) if msg.contains("timed out")));
+        assert!(path.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
     async fn logout_removes_pending_device_file() {
         let _env = crate::observer_token::ENV_LOCK
             .lock()
