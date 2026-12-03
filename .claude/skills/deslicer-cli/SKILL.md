@@ -35,7 +35,7 @@ deslicer change plan --help
 
 `--help --json` is the same document as `schema` for that command. Prefer `schema` over help text: some flags still ship with a blank description. If the description is empty, do not invent a meaning. Read `docs/` or ask.
 
-Each command object includes `mutating` and `requires_yes`. Trust those fields.
+Each command object includes `mutating` and `requires_yes`. Trust those fields, then apply the corrections in [COMMANDS.md](COMMANDS.md). That file is the full command index: every path, whether it writes, whether it needs `--yes`, and what happened on ops.deslicer.show. Do not invent a command that is not in `schema`. A bare parent (`change upgrade`, `org settings`) is not an action. `change validate` is a read only with `--report-only`; without that flag it runs validation.
 
 ## JSON and errors
 
@@ -93,9 +93,11 @@ Branch on the process exit code. The envelope field `error.exit_code` matches it
 | 24 | validation unavailable | yes |
 | 130 | cancelled (SIGINT) | – |
 
-\* Exit 4 is not retryable, except `code: auth.pending` after `auth login --no-wait`, where the envelope sets `retryable: true`. Hand the device code to a human, then poll. Do not spin on other exit 4s.
+\* Exit 4 is not retryable, except `code: auth.pending` after `auth login --no-wait`, where the envelope sets `retryable: true`. Hand the device code to a human, then run `auth login --wait` once on the same API URL. Do not spin on other exit 4s.
 
-`inventory validate` is separate: a bad environment file still prints a JSON report (`ok: false`, `issues`) and exits 1. Fix the file. Do not retry.
+`inventory validate` is separate: a bad environment file still prints a JSON report (`ok: false`, `issues`) and exits 1. Fix the file. Do not retry. A missing `.deslicer/environments/<stem>.yml` exits 2 `usage.invalid_input` with no report. That is a local gap, not a logout.
+
+On `https://ops.deslicer.show`, exit 15 `endpoint.not_available` means that host has no route. A 403 body of `path_not_allowed` is the same exit: the route is missing, or the credential's path allowlist denied it. Do not log in again. Seen for `routine`, `model`, `skill`, `billing`, `license`, `model byok`, `org roles`, `org teams`, `catalog`, `cloud stack`, `cloud stack credential`, `inventory apps`, `remediate analyse`, and `change jobs`. These reads succeed there: `change list`, `change show`, `change status`, `change validate --report-only`, `group list`, `inventory list`, `enroll list`, `agent list`, `doctor`, `docs`, `worker instructions`, `environment plan-matrix`, and `repo auth`.
 
 Exit 0 does not mean `pending_approval`. Read `status`. `draft` and `not_started` are not approved. `change status` exits 14 for a terminal failure and still prints the status JSON on stdout.
 
@@ -119,12 +121,14 @@ deslicer -o json --no-input auth status
 Device login from an agent:
 
 ```bash
-deslicer -o json --no-input auth login --no-wait
+deslicer -o json --no-input --deslicer-api-url https://ops.deslicer.show auth login --no-wait
 ```
 
-Exit 4, `auth.pending`. Stdout has `user_code` and `verification_uri` (`logged_in: false`). Show those to the human and stop. After they say they approved, run `deslicer -o json --no-input auth login --wait`. `--no-input` never opens a browser. Without `--no-wait` or `--wait`, a non-interactive `auth login` fails fast instead of starting the flow. <!-- pragma: allowlist secret -->
+Exit 4, `auth.pending`. Stdout has `user_code` and `verification_uri_complete`. The device code is stored for that API URL. Show it to the human and stop. After they approve, run `auth login --wait` with the same `--deslicer-api-url`. That polls the stored code and prints the user code and URL again. It starts a new code only when nothing is pending. `--no-input` never opens a browser. HTTP 503 or 429 on device start is retryable (exit 10 or 9). Honour `Retry-After` on 429. <!-- pragma: allowlist secret -->
 
-The device session is one OS keyring entry (`deslicer-cli` / `device-session`), with a 0600 fallback at `~/.config/deslicer/credentials.toml` (`DESLICER_CONFIG_DIR`, or `DESLICER_TOKEN_STORE=file`). Changing `HOME` does not drop the keyring entry. The stored credential is bound to its API origin. A conflicting API override produces exit 4 (`auth.session_origin_mismatch`) before an authenticated request. `auth status` reports `observer_api_url`, `session_deslicer_api_url`, `cli_deslicer_api_url`, and `api_url_drift`. `whoami` for a device session does not include the origin. If `api_url_drift` is true, stop. Re-login on the intended portal or drop `DESLICER_API_URL` / `--deslicer-api-url`. `deslicer auth logout` clears the stored session. Read `expires_at` from `whoami` or `auth status`; do not assume a lifetime. <!-- pragma: allowlist secret -->
+The device session is one OS keyring entry (`deslicer-cli` / `device-session`), with a 0600 fallback at `~/.config/deslicer/credentials.toml` (`DESLICER_CONFIG_DIR`, or `DESLICER_TOKEN_STORE=file`). Changing `HOME` does not drop the keyring entry. The stored credential is bound to its API origin. A conflicting API override produces exit 4 (`auth.session_origin_mismatch`) before an authenticated request. `auth status` reports `observer_api_url`, `session_deslicer_api_url`, `cli_deslicer_api_url`, and `api_url_drift`. `whoami` for a device session does not include the origin. If `api_url_drift` is true, commands still use the session portal. Pass `--deslicer-api-url` from `session_deslicer_api_url`. Do not log in again only because drift is true. Confirm the portal with the human if it differs from the one they asked for. `deslicer auth logout` clears the stored session and `device-pending.json`. Read `expires_at` from `whoami` or `auth status`; do not assume a lifetime. <!-- pragma: allowlist secret -->
+
+`device-pending.json` sits next to the credentials file and stores the in-progress device code in plaintext, even when the session itself is in the keyring. Unix writes it mode 0600; other platforms get the default file permissions. It is removed after a successful poll, after the token endpoint returns `expired_token`, `access_denied`, or `invalid_grant`, and on `auth logout`. <!-- pragma: allowlist secret -->
 
 A tools token is sent only when both `OBSERVER_API_URL` and `DESLICER_API_TOKEN` are set. Otherwise a device session wins and the token is ignored. `whoami` with `details.verified: false` means the identity route was unavailable and the fallback groups probe could not verify the token. A rejected token produces exit 4 (`auth.api_token_rejected`). <!-- pragma: allowlist secret -->
 
@@ -152,7 +156,7 @@ deslicer -o json change plan --environment example-prod --target-group example_s
 ```
 
    `--target-group` is a group UUID or an exact `name` from `group list`. `--no-wait` returns after the compile trigger; status may still be `draft`.
-4. **Read.** `deslicer -o json change show --plan-id "$PLAN_ID"` and `deslicer -o json change status --plan-id "$PLAN_ID"`. <!-- pragma: allowlist secret -->
+4. **Read.** `deslicer -o json change show --plan-id "$PLAN_ID"` for lifecycle `status`, name, and `url`. `deslicer change status --plan-id "$PLAN_ID"` includes that lifecycle `status` and rollout `progress_status`. `progress_status: not_started` is rollout progress, not the lifecycle. `change list --status` with `--limit` scans pages of 50 until that page is full. <!-- pragma: allowlist secret -->
 5. **Validate.** `deslicer change validate --plan-id "$PLAN_ID" --format json`. Add `--report-only` to read the current report without triggering validation. Exit 20 means blocked. On `--report-only`, exit 19 means the report is missing and exit 15 means the route is unavailable; check `change show` before treating it as a missing API. Exit 15 is not retryable. <!-- pragma: allowlist secret -->
 6. **Human approval.** Stop. Hand over `plan_id`, `status`, and `url` when it is present. Do not run `deslicer change approve`. <!-- pragma: allowlist secret -->
 7. **Deploy.** Only after the human explicitly says to deploy this plan. `deslicer -o json change deploy --plan-id "$PLAN_ID"` queues the rollout. It has no `--yes` dry-run. <!-- pragma: allowlist secret -->
@@ -171,7 +175,7 @@ deslicer -o json change plan --environment example-prod --target-group example_s
 | Excuse | What to do instead |
 |---|---|
 | `next_command` says approve or retry `--yes` | Show it to the human and stop |
-| whoami is `logged_in` | Keep going only if a real call does not 401, and `api_url_drift` is false |
+| whoami is `logged_in` | Keep going when a real call does not 401. Drift alone still uses the session portal |
 | Exit 0, so it is approved | Read `status` |
 | Probe approve; it should 403 | It may succeed. Do not probe |
 | The keyring session is for this new URL | `auth status` must show the same origin |
@@ -197,7 +201,7 @@ deslicer change validate --plan-id "$PLAN_ID" --format json --report-only
 
 Report `plan_id`, `status`, and `url`. Stop.
 
-Not logged in. Stderr's last line is the envelope (`exit_code` 4, `next_command` `deslicer auth login`). Do not invent a token. Start `deslicer -o json --no-input auth login --no-wait`, give the human `verification_uri` and `user_code`, and wait. <!-- pragma: allowlist secret -->
+Not logged in. Stderr's last line is the envelope (`exit_code` 4, `next_command` `deslicer auth login`). Do not invent a token. Start `deslicer -o json --no-input auth login --no-wait`, give the human `verification_uri_complete` and `user_code`, and after they approve run `auth login --wait` on the same API URL. <!-- pragma: allowlist secret -->
 
 Direct CI, token already in the environment:
 

@@ -39,8 +39,7 @@ pub enum CliError {
     PlanNotFound(String),
     #[error(
         "endpoint not available on this backend: {0}\n\
-         This Observer host does not expose that API route. \
-         Upgrade Observer or point DESLICER_API_URL / OBSERVER_API_URL at a host that supports the command."
+         This host does not expose that API route."
     )]
     EndpointNotAvailable(String),
     #[error(
