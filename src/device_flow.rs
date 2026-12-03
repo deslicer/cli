@@ -473,6 +473,38 @@ mod tests {
         ));
     }
 
+    #[tokio::test]
+    async fn poll_timeout_keeps_pending_device_file() {
+        let _config = ConfigDirGuard::new();
+        let ctx = Ctx {
+            deslicer_api_url: Url::parse("http://127.0.0.1:9/").unwrap(),
+            observer_api_url: None,
+            ci_override: None,
+            log_format: LogFormat::Json,
+        };
+        let started = StartResponse {
+            device_code: "devcode1234567890abcd".into(),
+            user_code: "CQGX-BD7D".into(),
+            verification_uri: "http://127.0.0.1:9/cli-auth".into(),
+            verification_uri_complete: None,
+            interval: 1,
+            expires_in: 600,
+        };
+        persist_pending_start(&ctx, &started).unwrap();
+        let path = crate::pending_device::pending_device_path().unwrap();
+        assert!(path.exists());
+
+        // expires_in 0 ends the poll before any request. The on-disk file still
+        // has the saved lifetime, and a timeout must not delete it.
+        let timing_out = StartResponse {
+            expires_in: 0,
+            ..started
+        };
+        let timed_out = finish_poll(&ctx, &timing_out).await.unwrap_err();
+        assert!(matches!(timed_out, CliError::Other(ref msg) if msg.contains("timed out")));
+        assert!(path.exists());
+    }
+
     #[test]
     fn token_success_deserializes_optional_tenant_slug() {
         let with_slug: TokenSuccess = serde_json::from_value(json!({

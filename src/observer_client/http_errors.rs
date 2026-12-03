@@ -41,13 +41,9 @@ pub(crate) fn map_observer_error_with_auth(
         403 => {
             if is_path_not_allowed(body) {
                 // Observer uses this code both when the route is absent and when
-                // the credential's path allowlist denies it. Say both, so the
-                // fixed "host does not expose that API route" line is not the
-                // only explanation.
-                CliError::EndpointNotAvailable(
-                    "path_not_allowed: this route is not on the host, or the credential's path allowlist denied it"
-                        .into(),
-                )
+                // the credential's path allowlist denies it. Say both, and keep
+                // a non-secret server detail when the body has one.
+                CliError::EndpointNotAvailable(path_not_allowed_message(body))
             } else if mentions_human_approval(body) {
                 CliError::HumanApprovalRequired(message)
             } else if mentions_worker_plane(body) {
@@ -182,6 +178,9 @@ fn is_repo_not_allowlisted_message(message: &str) -> bool {
     .any(|phrase| lowered.contains(phrase))
 }
 
+const PATH_NOT_ALLOWED_MESSAGE: &str =
+    "path_not_allowed: this route is not on the host, or the credential's path allowlist denied it";
+
 fn is_path_not_allowed(body: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(body)
         .ok()
@@ -192,6 +191,64 @@ fn is_path_not_allowed(body: &str) -> bool {
                 .map(str::to_owned)
         })
         .is_some_and(|code| code == "path_not_allowed")
+}
+
+/// Fixed explanation, plus the server `message` or `detail` when that text is
+/// not itself a credential. Secret-looking detail is omitted, not redacted in
+/// place, so a token never reaches the error string.
+fn path_not_allowed_message(body: &str) -> String {
+    let Some(detail) = non_secret_server_detail(body) else {
+        return PATH_NOT_ALLOWED_MESSAGE.to_string();
+    };
+    format!("{PATH_NOT_ALLOWED_MESSAGE}: {detail}")
+}
+
+fn non_secret_server_detail(body: &str) -> Option<String> {
+    let value = serde_json::from_str::<serde_json::Value>(body).ok()?;
+    for key in ["message", "detail"] {
+        let Some(text) = value.get(key).and_then(|field| field.as_str()) else {
+            continue;
+        };
+        let trimmed = text.trim();
+        if trimmed.is_empty() || trimmed == "path_not_allowed" {
+            continue;
+        }
+        if !detail_is_non_secret(trimmed) {
+            continue;
+        }
+        return Some(truncate_detail(trimmed));
+    }
+    None
+}
+
+fn detail_is_non_secret(text: &str) -> bool {
+    if crate::reporting::redact_secrets(text) != text {
+        return false;
+    }
+    let lowered = text.to_ascii_lowercase();
+    if lowered.contains("bearer ")
+        || lowered.contains("dslcli_")
+        || text.contains("eyJ")
+        || lowered.contains("api_token")
+        || lowered.contains("access_token")
+    {
+        return false;
+    }
+    let token_like = !text.chars().any(char::is_whitespace)
+        && text.len() >= 24
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
+    !token_like
+}
+
+fn truncate_detail(text: &str) -> String {
+    const MAX_DETAIL_CHARS: usize = 200;
+    let mut truncated = text.chars().take(MAX_DETAIL_CHARS).collect::<String>();
+    if text.chars().count() > MAX_DETAIL_CHARS {
+        truncated.push('…');
+    }
+    truncated
 }
 
 fn forbidden_message(body: &str) -> String {
@@ -472,6 +529,40 @@ mod tests {
         let text = err.to_string();
         assert!(text.contains("path allowlist"));
         assert!(text.contains("path_not_allowed"));
+        assert!(!text.contains("HTTP 403"));
+    }
+
+    #[test]
+    fn path_not_allowed_appends_a_non_secret_server_message() {
+        let err = map_observer_error_with_auth(
+            reqwest::StatusCode::FORBIDDEN,
+            r#"{"error":"path_not_allowed","message":"GET /api/v1/catalog is not allowlisted"}"#,
+            None,
+            AuthRejectionKind::Oidc,
+            "api/v1/catalog",
+        );
+        assert!(matches!(err, CliError::EndpointNotAvailable(_)));
+        assert_eq!(err.exit_code(), 15);
+        let text = err.to_string();
+        assert!(text.contains("path allowlist"));
+        assert!(text.contains("GET /api/v1/catalog is not allowlisted"));
+    }
+
+    #[test]
+    fn path_not_allowed_omits_a_secret_server_message() {
+        let err = map_observer_error_with_auth(
+            reqwest::StatusCode::FORBIDDEN,
+            r#"{"error":"path_not_allowed","message":"Bearer dslcli_secretsecretsecretsecret"}"#,
+            None,
+            AuthRejectionKind::ApiToken,
+            "api/v1/catalog",
+        );
+        assert!(matches!(err, CliError::EndpointNotAvailable(_)));
+        assert_eq!(err.exit_code(), 15);
+        let text = err.to_string();
+        assert!(text.contains("path allowlist"));
+        assert!(!text.contains("dslcli_"));
+        assert!(!text.to_ascii_lowercase().contains("bearer"));
     }
 
     #[test]
