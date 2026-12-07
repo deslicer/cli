@@ -2,8 +2,9 @@ use clap::Args as ClapArgs;
 
 use crate::cli::LogFormat;
 use crate::commands::pipeline::{authenticate, map_cli_error};
+use crate::errors::CliError;
 use crate::observer_client::HostGroup;
-use crate::pagination::{page_slice, print_page_json, PageArgs};
+use crate::pagination::{cursor_to_offset, page_slice, print_page_json, PageArgs};
 use crate::Ctx;
 
 #[derive(ClapArgs)]
@@ -21,6 +22,9 @@ pub struct Args {
 }
 
 pub async fn run(ctx: Ctx, args: Args) -> i32 {
+    if let Err(msg) = cursor_to_offset(args.page.cursor.as_deref()) {
+        return map_cli_error(ctx.log_format, CliError::InvalidInput(msg));
+    }
     let (_session, client) = match authenticate(&ctx, args.environment.as_deref(), None).await {
         Ok(pair) => pair,
         Err(err) => return map_cli_error(ctx.log_format, err),
@@ -38,7 +42,10 @@ pub async fn run(ctx: Ctx, args: Args) -> i32 {
             group.display_name.as_deref().unwrap_or("")
         )
     });
-    let page = page_slice(&groups, &args.page);
+    let page = match page_slice(&groups, &args.page) {
+        Ok(page) => page,
+        Err(msg) => return map_cli_error(ctx.log_format, CliError::InvalidInput(msg)),
+    };
 
     match ctx.log_format {
         LogFormat::Json => print_page_json(&page),

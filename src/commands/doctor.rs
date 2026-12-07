@@ -90,29 +90,41 @@ fn validate(args: &Args) -> Result<(), CliError> {
 
 fn api_url_check(ctx: &Ctx) -> CheckItem {
     match crate::token_store::load_stored_session() {
-        Ok(Some(session)) => match crate::commands::auth::status::api_url_drift(ctx, &session) {
-            Some(detail) => CheckItem {
-                id: "api_url",
-                ok: false,
-                detail,
-            },
-            None => CheckItem {
-                id: "api_url",
-                ok: true,
-                detail: "stored session portal matches the CLI API URL".into(),
-            },
-        },
+        Ok(Some(session)) => device_session_check(ctx, &session),
         Ok(None) => CheckItem {
             id: "api_url",
             ok: true,
-            detail:
-                "no stored device session; API URL drift is checked after `deslicer auth login`" // pragma: allowlist secret
-                    .into(),
+            detail: "no stored device session; doctor did not call the portal and did not check a login. Example: deslicer auth status" // pragma: allowlist secret
+                .into(),
         },
         Err(err) => CheckItem {
             id: "api_url",
             ok: false,
             detail: format!("could not read the stored session: {err}"),
+        },
+    }
+}
+
+fn device_session_check(ctx: &Ctx, session: &crate::token_store::StoredSession) -> CheckItem {
+    if !session.is_active() {
+        return CheckItem {
+            id: "api_url",
+            ok: false,
+            detail: "stored device session is expired; doctor did not call the portal. Example: deslicer auth status" // pragma: allowlist secret
+                .into(),
+        };
+    }
+    match crate::commands::auth::status::api_url_drift(ctx, session) {
+        Some(detail) => CheckItem {
+            id: "api_url",
+            ok: false,
+            detail,
+        },
+        None => CheckItem {
+            id: "api_url",
+            ok: true,
+            detail: "stored session is unexpired and its portal matches the CLI API URL; doctor did not call the portal" // pragma: allowlist secret
+                .into(),
         },
     }
 }
@@ -153,6 +165,7 @@ fn print_report(ctx: &Ctx, checks: &[CheckItem], ok: bool, installation: Option<
                 "installation": installation,
                 "checks": checks.iter().map(CheckItem::to_json).collect::<Vec<_>>(),
                 "next_command": next_command,
+                "login_checked": false,
             }));
         }
         LogFormat::Human => {
@@ -187,6 +200,53 @@ mod tests {
         })
         .expect_err("name");
         assert_eq!(err.exit_code(), 2);
+    }
+
+    #[test]
+    fn expired_device_session_is_not_ready() {
+        let ctx = Ctx {
+            deslicer_api_url: url::Url::parse("https://api.deslicer.ai").expect("url"),
+            observer_api_url: None,
+            ci_override: None,
+            log_format: LogFormat::Json,
+        };
+        let session = crate::token_store::StoredSession {
+            cli_session_token: "not-a-real-token".into(),
+            expires_at: "2000-01-01T00:00:00Z".into(),
+            tenant_id: "tenant".into(),
+            display_name: "example".into(),
+            observer_api_url: "https://api.deslicer.ai/api/cli/observer/".into(),
+            tenant_slug: None,
+            deslicer_api_url: Some("https://api.deslicer.ai".into()),
+        };
+        let check = device_session_check(&ctx, &session);
+        assert!(!check.ok);
+        assert!(check.detail.contains("expired"));
+        assert!(check.detail.contains("deslicer auth status"));
+        assert!(!check.detail.contains("not-a-real-token"));
+    }
+
+    #[test]
+    fn active_matching_session_does_not_claim_a_portal_login() {
+        let ctx = Ctx {
+            deslicer_api_url: url::Url::parse("https://api.deslicer.ai").expect("url"),
+            observer_api_url: None,
+            ci_override: None,
+            log_format: LogFormat::Json,
+        };
+        let session = crate::token_store::StoredSession {
+            cli_session_token: "not-a-real-token".into(),
+            expires_at: "2099-01-01T00:00:00Z".into(),
+            tenant_id: "tenant".into(),
+            display_name: "example".into(),
+            observer_api_url: "https://api.deslicer.ai/api/cli/observer/".into(),
+            tenant_slug: None,
+            deslicer_api_url: Some("https://api.deslicer.ai".into()),
+        };
+        let check = device_session_check(&ctx, &session);
+        assert!(check.ok);
+        assert!(check.detail.contains("did not call the portal"));
+        assert!(!check.detail.contains("not-a-real-token"));
     }
 
     #[test]

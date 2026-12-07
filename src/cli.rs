@@ -253,7 +253,12 @@ impl Cli {
             Command::Enroll(cmd) => crate::commands::enroll::dispatch(ctx, cmd).await,
             Command::Worker(cmd) => crate::commands::worker::dispatch(ctx, cmd).await,
             Command::Repo(cmd) => crate::commands::repo::dispatch(ctx, cmd).await,
-            Command::Completion(args) => crate::commands::completion::run(args),
+            Command::Completion(args) => {
+                let json_requested = self.json
+                    || self.output == Some(LogFormat::Json)
+                    || self.log_format == Some(LogFormat::Json);
+                crate::commands::completion::run(args, json_requested)
+            }
             Command::Update(args) => crate::commands::update::run(ctx, args).await,
             Command::Upgrade(cmd) => crate::commands::upgrade::dispatch(ctx, cmd).await,
             Command::Doctor(args) => crate::commands::doctor::run(ctx, args).await,

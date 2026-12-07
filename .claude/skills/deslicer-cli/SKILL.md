@@ -33,7 +33,7 @@ deslicer schema --command "change plan"
 deslicer change plan --help
 ```
 
-`--help --json` is the same document as `schema` for that command. Prefer `schema` over help text: some flags still ship with a blank description. If the description is empty, do not invent a meaning. Read `docs/` or ask.
+`--help --json` and `-o json --no-input <command> --help` are the same document as `schema` for that command. Boolean flags such as `--no-input` do not consume the next word. `deslicer schema --command agent` describes `agent`. Prefer `schema` over help text: some flags still ship with a blank description. If the description is empty, do not invent a meaning. `deslicer schema --command update` includes `--version`. Read `docs/` or ask.
 
 Each command object includes `mutating` and `requires_yes`. Trust those fields.
 
@@ -96,6 +96,8 @@ Branch on the process exit code. The envelope field `error.exit_code` matches it
 \* Exit 4 is not retryable, except `code: auth.pending` after `auth login --no-wait`, where the envelope sets `retryable: true`. Hand the device code to a human, then poll. Do not spin on other exit 4s.
 
 `inventory validate` is separate: a bad environment file still prints a JSON report (`ok: false`, `issues`) and exits 1. Fix the file. Do not retry.
+
+`environment plan-matrix --environment <stem>` exits 2 `usage.invalid_input` when `.deslicer/environments/<stem>.yml` is missing. A non-numeric `--cursor` exits 2 `usage.invalid_input` before any request (example: `--cursor 0`). An unknown `docs` topic exits 2 `usage.invalid_input` (example: `deslicer docs`). `completion <shell>` prints a shell script; explicit `-o json`, `--output json`, or `--json` exits 2 `usage.invalid_input` (example: `deslicer completion bash`). `doctor` does not call the portal. Its JSON sets `login_checked` to false. An expired stored device session fails the `api_url` check and exits 1. Do not use `doctor` as proof of login.
 
 Exit 0 does not mean `pending_approval`. Read `status`. `draft` and `not_started` are not approved. `change status` exits 14 for a terminal failure and still prints the status JSON on stdout.
 
