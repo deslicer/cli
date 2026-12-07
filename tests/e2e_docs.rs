@@ -1,8 +1,11 @@
+use std::process::Command;
+
 use clap::CommandFactory;
 use deslicer_cli::ci::CiPlatform;
 use deslicer_cli::cli::{Cli, LogFormat};
 use deslicer_cli::commands::docs::{self, Args};
 use deslicer_cli::Ctx;
+use serde_json::Value;
 use url::Url;
 
 fn ctx(format: LogFormat) -> Ctx {
@@ -47,7 +50,53 @@ fn docs_unknown_topic_is_nonzero() {
             open: false,
         },
     );
-    assert_eq!(code, 1);
+    assert_eq!(code, 2);
+}
+
+#[test]
+fn docs_unknown_topic_json_envelope_exits_2() {
+    let output = Command::new(env!("CARGO_BIN_EXE_deslicer"))
+        .args(["--output", "json", "docs", "nope"])
+        .env_remove("DESLICER_API_TOKEN")
+        .env_remove("DESLICER_DEV_TOKEN")
+        .env_remove("OBSERVER_API_URL")
+        .env_remove("DESLICER_OUTPUT")
+        .env_remove("DESLICER_CONFIG_DIR")
+        .env_remove("DESLICER_TOKEN_STORE")
+        .output()
+        .expect("run docs");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "expected exit 2, got {:?}\nstderr:\n{stderr}",
+        output.status.code()
+    );
+    assert!(
+        output.stdout.is_empty(),
+        "errors must not go to stdout: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let line = stderr
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or(stderr.as_ref());
+    let value: Value = serde_json::from_str(line)
+        .unwrap_or_else(|err| panic!("stderr json ({err}): {line:?}\nfull stderr:\n{stderr}"));
+    assert_eq!(value["schema_version"], 1);
+    assert_eq!(value["error"]["code"], "usage.invalid_input");
+    assert_eq!(value["error"]["kind"], "usage");
+    assert_eq!(value["error"]["exit_code"], 2);
+    assert_eq!(value["error"]["retryable"], false);
+    assert_eq!(value["error"]["next_command"], "deslicer docs");
+    let message = value["error"]["message"].as_str().unwrap_or("");
+    assert!(
+        message.contains("unknown docs topic"),
+        "message {message:?}"
+    );
+    let hint = value["error"]["hint"].as_str().unwrap_or("");
+    assert!(hint.contains("deslicer docs"), "hint {hint:?}");
 }
 
 #[test]

@@ -290,7 +290,7 @@ fn flag_matches(arg: &Arg, flag: &str) -> bool {
         return arg.get_long() == Some(name)
             || arg
                 .get_all_aliases()
-                .is_some_and(|aliases| aliases.iter().any(|alias| *alias == name));
+                .is_some_and(|aliases| aliases.contains(&name));
     }
     let Some(short) = flag.strip_prefix('-') else {
         return false;
