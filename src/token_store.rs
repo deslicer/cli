@@ -279,7 +279,7 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> Option<i64> {
     Some(era * 146_097 + doe - 719_468)
 }
 
-fn write_private_file(path: &Path, bytes: &[u8]) -> Result<(), CliError> {
+pub(crate) fn write_private_file(path: &Path, bytes: &[u8]) -> Result<(), CliError> {
     let mut opts = fs::OpenOptions::new();
     opts.create(true).write(true).truncate(true);
     #[cfg(unix)]

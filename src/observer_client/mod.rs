@@ -82,6 +82,10 @@ pub struct Client {
 }
 
 impl Client {
+    /// 40 pages of 50 rows. Past this the filtered scan stops instead of
+    /// handing back a cursor that restarts from offset 0.
+    const FILTERED_SCAN_MAX_PAGES: u32 = 40;
+
     pub fn new(base: url::Url, tokens: impl Into<TokenSource>) -> Self {
         Self {
             base,
@@ -359,10 +363,25 @@ impl Client {
         filter: Option<&str>,
         page: &crate::pagination::PageArgs,
     ) -> Result<crate::pagination::Page<ChangePlan>, CliError> {
-        if status.is_some() || since.is_some() || filter.is_some() || !page.wants_paging() {
+        if status.is_some() || since.is_some() || filter.is_some() {
+            if page.wants_paging() {
+                return self
+                    .fetch_filtered_plans_page(
+                        status,
+                        since,
+                        filter,
+                        page,
+                        Self::FILTERED_SCAN_MAX_PAGES,
+                    )
+                    .await;
+            }
             let all = self.fetch_all_plans_pages().await?;
             let filtered = filter_plans(&all, status, since, filter);
             return crate::pagination::page_slice(&filtered, page).map_err(CliError::InvalidInput);
+        }
+        if !page.wants_paging() {
+            let all = self.fetch_all_plans_pages().await?;
+            return Ok(crate::pagination::Page::full(all));
         }
 
         let limit = page.effective_limit();
@@ -402,6 +421,86 @@ impl Client {
             next_cursor,
             total,
             partial: false,
+        })
+    }
+
+    /// Client-side `--status` / `--since` / `--filter` with `--limit`.
+    ///
+    /// Observer has no status query, but it does honour `limit`/`offset`. Scan
+    /// pages of 50 and stop once the requested filtered page is filled, instead
+    /// of downloading the tenant at `--limit` 500.
+    async fn fetch_filtered_plans_page(
+        &self,
+        status: Option<&str>,
+        since: Option<&str>,
+        filter: Option<&str>,
+        page: &crate::pagination::PageArgs,
+        max_pages: u32,
+    ) -> Result<crate::pagination::Page<ChangePlan>, CliError> {
+        const PAGE: u32 = 50;
+        let skip = crate::pagination::cursor_to_offset(page.cursor.as_deref())
+            .map_err(CliError::InvalidInput)?;
+        let limit = u64::from(page.effective_limit());
+        let need = skip.saturating_add(limit);
+        let mut matched = Vec::new();
+        let mut offset: u64 = 0;
+        let mut exhausted = false;
+        let mut pages = 0u32;
+        for _ in 0..max_pages {
+            pages = pages.saturating_add(1);
+            let args = crate::pagination::PageArgs {
+                limit: Some(PAGE),
+                cursor: Some(offset.to_string()),
+            };
+            let query =
+                crate::pagination::query_pairs(&args, &[]).map_err(CliError::InvalidInput)?;
+            let path = format!("api/v1/plans{query}");
+            let (bytes, _) = self
+                .request_bytes_with_headers(Method::GET, &path, None::<&()>)
+                .await?;
+            let (raw_items, _, _) =
+                crate::pagination::parse_list_payload(&bytes).map_err(CliError::Transport)?;
+            let plans: Vec<ChangePlan> = raw_items
+                .into_iter()
+                .map(|v| serde_json::from_value(v).map_err(|e| CliError::Transport(e.to_string())))
+                .collect::<Result<_, _>>()?;
+            let got = plans.len() as u64;
+            matched.extend(filter_plans(&plans, status, since, filter));
+            offset = offset.saturating_add(got);
+            if got == 0 || got < u64::from(PAGE) {
+                exhausted = true;
+                break;
+            }
+            if matched.len() as u64 >= need {
+                break;
+            }
+        }
+        let start = skip as usize;
+        let items: Vec<ChangePlan> = matched
+            .iter()
+            .skip(start)
+            .take(limit as usize)
+            .cloned()
+            .collect();
+        let consumed = skip.saturating_add(items.len() as u64);
+        // The cursor counts filtered matches and the next call scans from raw
+        // offset 0 again. Once the page cap is hit before the page fills, that
+        // cursor can never advance, so drop it and mark the page partial.
+        let scan_capped = !exhausted && pages >= max_pages && (matched.len() as u64) < need;
+        let next_cursor = if scan_capped || (exhausted && consumed >= matched.len() as u64) {
+            None
+        } else {
+            Some(crate::pagination::offset_to_cursor(consumed))
+        };
+        Ok(crate::pagination::Page {
+            items,
+            next_cursor,
+            total: if exhausted {
+                Some(matched.len() as u64)
+            } else {
+                None
+            },
+            partial: scan_capped,
         })
     }
 
@@ -905,6 +1004,104 @@ mod tests {
             url.as_str(),
             "https://staging-api.deslicer.ai/api/cli/observer/api/v1/groups"
         );
+    }
+
+    #[tokio::test]
+    async fn filtered_list_stops_at_the_requested_page() {
+        use wiremock::matchers::{method, path, query_param};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let mut first = Vec::new();
+        for n in 0..50 {
+            first.push(serde_json::json!({
+                "id": format!("row-{n}"),
+                "plan_id": format!("00000000-0000-4000-8000-{n:012}"),
+                "status": "completed"
+            }));
+        }
+        Mock::given(method("GET"))
+            .and(path("/api/v1/plans"))
+            .and(query_param("limit", "50"))
+            .and(query_param("offset", "0"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(first))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/v1/plans"))
+            .and(query_param("limit", "50"))
+            .and(query_param("offset", "50"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(vec![serde_json::json!({
+                    "id": "row-pending",
+                    "plan_id": "11111111-1111-4111-8111-111111111111",
+                    "status": "pending_approval"
+                })]),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let client = Client::new(Url::parse(&server.uri()).unwrap(), "tok".to_string());
+        let page = client
+            .list_plans_page(
+                Some("pending_approval"),
+                None,
+                None,
+                &crate::pagination::PageArgs {
+                    limit: Some(1),
+                    cursor: None,
+                },
+            )
+            .await
+            .expect("page");
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.items[0].status, "pending_approval");
+        assert!(page.total.is_none() || page.total == Some(1));
+        assert!(!page.partial);
+    }
+
+    #[tokio::test]
+    async fn filtered_list_cap_does_not_return_a_restart_cursor() {
+        use wiremock::matchers::{method, path, query_param};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let mut rows = Vec::new();
+        for n in 0..50 {
+            rows.push(serde_json::json!({
+                "id": format!("row-{n}"),
+                "plan_id": format!("00000000-0000-4000-8000-{n:012}"),
+                "status": "completed"
+            }));
+        }
+        Mock::given(method("GET"))
+            .and(path("/api/v1/plans"))
+            .and(query_param("limit", "50"))
+            .and(query_param("offset", "0"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(rows))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let client = Client::new(Url::parse(&server.uri()).unwrap(), "tok".to_string());
+        let page = client
+            .fetch_filtered_plans_page(
+                Some("pending_approval"),
+                None,
+                None,
+                &crate::pagination::PageArgs {
+                    limit: Some(1),
+                    cursor: None,
+                },
+                1,
+            )
+            .await
+            .expect("capped page");
+        assert!(page.items.is_empty());
+        assert!(page.partial);
+        assert_eq!(page.next_cursor, None);
     }
 
     #[test]
