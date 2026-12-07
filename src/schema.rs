@@ -3,12 +3,13 @@
 //! Generated from the clap command tree so agents discover flags without scraping
 //! help text (agent-native contract §4 / issue #222).
 
-use clap::{ArgAction, Command, CommandFactory};
+use clap::{Arg, ArgAction, Command, CommandFactory};
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::cli::Cli;
-use crate::errors::PUBLISHED_EXIT_CODES;
+use crate::cli::{Cli, LogFormat};
+use crate::errors::{CliError, PUBLISHED_EXIT_CODES};
+use crate::reporting::emit_cli_error;
 
 const SCHEMA_VERSION: u32 = 1;
 
@@ -166,10 +167,7 @@ pub fn print_schema(command_filter: Option<&str>) -> i32 {
                 1
             }
         },
-        Err(message) => {
-            eprintln!("{message}");
-            2
-        }
+        Err(message) => emit_cli_error(LogFormat::Json, &CliError::InvalidInput(message)),
     }
 }
 
@@ -220,48 +218,27 @@ pub fn wants_help_json(args: &[impl AsRef<str>]) -> bool {
     help && json
 }
 
-/// Command path segments after the binary name, ignoring global flags / help / json.
+/// Command path segments after the binary name, ignoring flags, help, and json.
+///
+/// A flag consumes the following token only when that flag's clap action stores
+/// a value. Boolean flags (`--no-input`, `--json`, `--yes`) do not.
 pub fn help_json_command_path(args: &[impl AsRef<str>]) -> Option<String> {
+    let args: Vec<&str> = args.iter().map(|a| a.as_ref()).collect();
+    let root = Cli::command();
     let mut path = Vec::new();
     let mut i = 1; // skip argv0
-    let args: Vec<&str> = args.iter().map(|a| a.as_ref()).collect();
     while i < args.len() {
         let arg = args[i];
         if arg == "--" {
             break;
         }
-        if arg == "--help" || arg == "-h" || arg == "--json" || arg == "--version" || arg == "-V" {
-            i += 1;
-            continue;
-        }
-        if arg == "--output"
-            || arg == "-o"
-            || arg == "--log-format"
-            || arg == "--ci-platform"
-            || arg == "--deslicer-api-url"
-            || arg == "--observer-api-url"
-        {
-            i += 2;
-            continue;
-        }
-        if arg.starts_with("--output=")
-            || arg.starts_with("--log-format=")
-            || arg.starts_with("--ci-platform=")
-            || arg.starts_with("--deslicer-api-url=")
-            || arg.starts_with("--observer-api-url=")
-            || (arg.starts_with("-o") && arg != "-o")
-        {
-            i += 1;
-            continue;
-        }
         if arg.starts_with('-') {
-            if let Some(next) = args.get(i + 1) {
-                if !next.starts_with('-') {
-                    i += 2;
-                    continue;
-                }
+            let takes_value = !arg.contains('=') && flag_takes_following_value(&root, &path, arg);
+            if takes_value && args.get(i + 1).is_some_and(|next| !next.starts_with('-')) {
+                i += 2;
+            } else {
+                i += 1;
             }
-            i += 1;
             continue;
         }
         path.push(arg.to_string());
@@ -272,6 +249,61 @@ pub fn help_json_command_path(args: &[impl AsRef<str>]) -> Option<String> {
     } else {
         Some(path.join(" "))
     }
+}
+
+fn flag_takes_following_value(root: &Command, path: &[String], flag: &str) -> bool {
+    if let Some(cmd) = command_at_path(root, path) {
+        if let Some(arg) = find_flag(cmd, flag) {
+            return arg_takes_value(arg);
+        }
+    }
+    if let Some(arg) = find_flag(root, flag) {
+        return arg_takes_value(arg);
+    }
+    any_flag_takes_value(root, flag)
+}
+
+fn arg_takes_value(arg: &Arg) -> bool {
+    matches!(arg.get_action(), ArgAction::Set | ArgAction::Append)
+}
+
+fn command_at_path<'a>(root: &'a Command, path: &[String]) -> Option<&'a Command> {
+    let mut cmd = root;
+    for segment in path {
+        cmd = cmd
+            .get_subcommands()
+            .find(|sub| command_name_matches(sub, segment))?;
+    }
+    Some(cmd)
+}
+
+fn command_name_matches(cmd: &Command, segment: &str) -> bool {
+    cmd.get_name() == segment || cmd.get_all_aliases().any(|alias| alias == segment)
+}
+
+fn find_flag<'a>(cmd: &'a Command, flag: &str) -> Option<&'a Arg> {
+    cmd.get_arguments().find(|arg| flag_matches(arg, flag))
+}
+
+fn flag_matches(arg: &Arg, flag: &str) -> bool {
+    if let Some(name) = flag.strip_prefix("--") {
+        return arg.get_long() == Some(name)
+            || arg
+                .get_all_aliases()
+                .is_some_and(|aliases| aliases.contains(&name));
+    }
+    let Some(short) = flag.strip_prefix('-') else {
+        return false;
+    };
+    short.chars().count() == 1 && arg.get_short() == short.chars().next()
+}
+
+fn any_flag_takes_value(cmd: &Command, flag: &str) -> bool {
+    if find_flag(cmd, flag).is_some_and(arg_takes_value) {
+        return true;
+    }
+    cmd.get_subcommands()
+        .any(|sub| any_flag_takes_value(sub, flag))
 }
 
 fn normalize_path(raw: &str) -> String {
@@ -368,7 +400,14 @@ fn collect_args(
             continue;
         }
         let id = arg.get_id().as_str();
-        if id == "help" || id == "version" {
+        // Skip clap's built-in help/version switches. A real flag whose id is
+        // `version` (for example `update --version`) must still be published.
+        if id == "help"
+            || matches!(
+                arg.get_action(),
+                ArgAction::Help | ArgAction::HelpShort | ArgAction::HelpLong | ArgAction::Version
+            )
+        {
             continue;
         }
 
@@ -611,5 +650,71 @@ mod tests {
             help_json_command_path(&["deslicer", "--output", "json", "auth", "login", "--help"]),
             Some("auth login".into())
         );
+        assert_eq!(
+            help_json_command_path(&[
+                "deslicer",
+                "-o",
+                "json",
+                "--no-input",
+                "change",
+                "plan",
+                "--help"
+            ]),
+            Some("change plan".into())
+        );
+        assert_eq!(
+            help_json_command_path(&[
+                "deslicer",
+                "-o",
+                "json",
+                "--non-interactive",
+                "auth",
+                "login",
+                "--help"
+            ]),
+            Some("auth login".into())
+        );
+        assert_eq!(
+            help_json_command_path(&[
+                "deslicer",
+                "--timeout=30",
+                "group",
+                "list",
+                "--help",
+                "--json"
+            ]),
+            Some("group list".into())
+        );
+    }
+
+    #[test]
+    fn schema_includes_update_version_flag() {
+        let doc = build_schema(Some("update")).expect("schema");
+        let update = doc["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|command| command["path"] == "update")
+            .expect("update");
+        let names: Vec<&str> = update["flags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|flag| flag["name"].as_str())
+            .collect();
+        assert!(
+            names.contains(&"--version"),
+            "update --version missing from {names:?}"
+        );
+        let version = update["flags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|flag| flag["name"] == "--version")
+            .expect("version flag");
+        assert!(version["summary"]
+            .as_str()
+            .unwrap_or("")
+            .contains("release tag"));
     }
 }

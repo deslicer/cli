@@ -40,6 +40,8 @@ pub struct ExecutionArgs {
     #[arg(long)]
     pub require_signed_approve: Option<bool>,
 
+    /// Apply updates. Without this flag (and without update flags), show current settings.
+    /// With update flags but without --yes, print a dry-run.
     #[arg(long)]
     pub yes: bool,
 }

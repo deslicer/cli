@@ -3,7 +3,9 @@ use std::io;
 use clap::{CommandFactory, ValueEnum};
 use clap_complete::{generate, Shell};
 
-use crate::cli::Cli;
+use crate::cli::{Cli, LogFormat};
+use crate::errors::CliError;
+use crate::reporting::emit_cli_error;
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 pub enum CompletionShell {
@@ -23,13 +25,25 @@ impl CompletionShell {
 }
 
 #[derive(clap::Args)]
+#[command(
+    after_long_help = "Examples:\n  deslicer completion bash\n  deslicer completion zsh\n  deslicer completion fish\n"
+)]
 pub struct Args {
     /// Shell to generate completions for
     #[arg(value_enum)]
     pub shell: CompletionShell,
 }
 
-pub fn run(args: Args) -> i32 {
+pub fn run(args: Args, json_requested: bool) -> i32 {
+    if json_requested {
+        return emit_cli_error(
+            LogFormat::Json,
+            &CliError::InvalidInput(
+                "completion prints a shell script, not a JSON document. Example: deslicer completion bash"
+                    .into(),
+            ),
+        );
+    }
     let mut cmd = Cli::command();
     generate(
         args.shell.clap_shell(),

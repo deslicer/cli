@@ -138,7 +138,8 @@ mod tests {
                 limit: Some(50),
                 cursor: None,
             },
-        );
+        )
+        .expect("cursor");
         assert_eq!(page.items.len(), 50);
         assert_eq!(page.next_cursor.as_deref(), Some("50"));
     }

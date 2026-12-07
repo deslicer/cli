@@ -262,6 +262,13 @@ pub fn cli_error_next_command(err: &CliError) -> Option<&'static str> {
         CliError::PlanNotFound(_) => Some("deslicer change list"),
         // Plan id is not always known on the wire error; leave null (no placeholders).
         CliError::HumanApprovalRequired(_) => None,
+        CliError::InvalidInput(msg) if msg.contains("unknown docs topic") => Some("deslicer docs"),
+        CliError::InvalidInput(msg) if msg.contains("completion prints a shell script") => {
+            Some("deslicer completion bash")
+        }
+        CliError::InvalidInput(msg) if msg.contains("environment file not found for") => {
+            Some("deslicer environment plan-matrix")
+        }
         _ => None,
     }
 }
@@ -310,6 +317,18 @@ pub fn cli_error_hint(err: &CliError) -> Option<&'static str> {
             Some("set GITHUB_REPOSITORY and GITHUB_SHA, or run in CI")
         }
         CliError::MissingArgument(_) => Some("see the error message for the required flag"),
+        CliError::InvalidInput(msg) if msg.contains("unknown docs topic") => {
+            Some("list topic ids with `deslicer docs`")
+        }
+        CliError::InvalidInput(msg) if msg.contains("completion prints a shell script") => {
+            Some("omit -o json; stdout is the completion script. Example: deslicer completion bash")
+        }
+        CliError::InvalidInput(msg) if msg.contains("environment file not found") => Some(
+            "create .deslicer/environments/<stem>.yml, or pass --environment for a file that exists",
+        ),
+        CliError::InvalidInput(msg) if msg.contains("invalid --cursor") => {
+            Some("pass a non-negative integer, for example --cursor 0")
+        }
         // Path detail lives in the error message; hint steers upgrade / URL check (issue #248).
         CliError::EndpointNotAvailable(_) => Some(
             "this Observer does not expose the requested API route; upgrade the backend or check --observer-api-url",

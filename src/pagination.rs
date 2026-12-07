@@ -83,7 +83,9 @@ pub fn cursor_to_offset(cursor: Option<&str>) -> Result<u64, String> {
                 return Ok(0);
             }
             trimmed.parse::<u64>().map_err(|_| {
-                format!("invalid --cursor {raw:?}: expected a non-negative integer offset")
+                format!(
+                    "invalid --cursor {raw:?}: expected a non-negative integer offset (example: --cursor 0)"
+                )
             })
         }
     }
@@ -116,12 +118,12 @@ pub fn next_offset_cursor(
 }
 
 /// Slice a full in-memory list. Without `--limit`/`--cursor`, returns everything.
-pub fn page_slice<T: Clone + Serialize>(items: &[T], args: &PageArgs) -> Page<T> {
+pub fn page_slice<T: Clone + Serialize>(items: &[T], args: &PageArgs) -> Result<Page<T>, String> {
     if !args.wants_paging() {
-        return Page::full(items.to_vec());
+        return Ok(Page::full(items.to_vec()));
     }
     let limit = args.effective_limit();
-    let start = cursor_to_offset(args.cursor.as_deref()).unwrap_or(0) as usize;
+    let start = cursor_to_offset(args.cursor.as_deref())? as usize;
     let end = start.saturating_add(limit as usize);
     let page_items: Vec<T> = items
         .iter()
@@ -134,12 +136,12 @@ pub fn page_slice<T: Clone + Serialize>(items: &[T], args: &PageArgs) -> Page<T>
     } else {
         None
     };
-    Page {
+    Ok(Page {
         items: page_items,
         next_cursor,
         total: Some(items.len() as u64),
         partial: false,
-    }
+    })
 }
 
 pub fn print_page_json<T: Serialize>(page: &Page<T>) -> i32 {
@@ -259,7 +261,8 @@ mod tests {
                 limit: Some(50),
                 cursor: None,
             },
-        );
+        )
+        .expect("cursor");
         assert_eq!(page.items.len(), 50);
         assert_eq!(page.next_cursor.as_deref(), Some("50"));
         assert_eq!(page.total, Some(120));
@@ -270,7 +273,8 @@ mod tests {
                 limit: Some(50),
                 cursor: Some("50".into()),
             },
-        );
+        )
+        .expect("cursor");
         assert_eq!(page2.items[0], 50);
         assert_eq!(page2.next_cursor.as_deref(), Some("100"));
     }
@@ -284,7 +288,8 @@ mod tests {
                 limit: None,
                 cursor: None,
             },
-        );
+        )
+        .expect("cursor");
         assert_eq!(page.items.len(), 120);
         assert!(page.next_cursor.is_none());
         assert_eq!(page.total, Some(120));
@@ -339,7 +344,18 @@ mod tests {
 
     #[test]
     fn rejects_non_numeric_cursor() {
-        assert!(cursor_to_offset(Some("abc")).is_err());
+        let err = cursor_to_offset(Some("abc")).unwrap_err();
+        assert!(err.contains("invalid --cursor"));
+        assert!(err.contains("--cursor 0"));
+        let page_err = page_slice(
+            &[1_u32, 2, 3],
+            &PageArgs {
+                limit: None,
+                cursor: Some("abc".into()),
+            },
+        )
+        .unwrap_err();
+        assert!(page_err.contains("abc"));
     }
 
     #[test]

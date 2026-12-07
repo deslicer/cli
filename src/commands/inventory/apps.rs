@@ -131,6 +131,8 @@ async fn group_hostnames(client: &Client, group: &str) -> Result<Vec<String>, Cl
 }
 
 async fn list_run(ctx: &Ctx, args: Args) -> Result<i32, CliError> {
+    crate::pagination::cursor_to_offset(args.page.cursor.as_deref())
+        .map_err(CliError::InvalidInput)?;
     let (_session, client) = authenticate(ctx, args.environment.as_deref(), None).await?;
     let apps = client.list_insights_apps().await?;
     let group_hosts = match args.group.as_deref() {
@@ -141,7 +143,7 @@ async fn list_run(ctx: &Ctx, args: Args) -> Result<i32, CliError> {
     let rows = crate::list_filter::apply(args.filter.as_deref(), rows, |row| {
         format!("{} {} {}", row.name, row.host, row.host_id)
     });
-    let page = crate::pagination::page_slice(&rows, &args.page);
+    let page = crate::pagination::page_slice(&rows, &args.page).map_err(CliError::InvalidInput)?;
     Ok(match ctx.log_format {
         LogFormat::Json => crate::pagination::print_page_json(&page),
         LogFormat::Human => {
