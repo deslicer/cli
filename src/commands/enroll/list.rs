@@ -25,6 +25,8 @@ pub async fn run(ctx: Ctx, args: Args) -> i32 {
 }
 
 async fn run_inner(ctx: Ctx, args: Args) -> Result<i32, CliError> {
+    crate::pagination::cursor_to_offset(args.page.cursor.as_deref())
+        .map_err(CliError::InvalidInput)?;
     let (session, client) = authenticate(&ctx, None, None).await?;
     if !session.is_device_session() {
         return Err(CliError::DeviceSessionRequired(
@@ -47,7 +49,8 @@ async fn run_inner(ctx: Ctx, args: Args) -> Result<i32, CliError> {
     } else {
         listed.total
     };
-    let page = crate::pagination::page_slice(&tokens, &args.page);
+    let page =
+        crate::pagination::page_slice(&tokens, &args.page).map_err(CliError::InvalidInput)?;
 
     match ctx.log_format {
         LogFormat::Json => {

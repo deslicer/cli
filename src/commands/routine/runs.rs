@@ -3,6 +3,8 @@ use clap::Args as ClapArgs;
 use crate::cli::LogFormat;
 use crate::commands::pipeline::map_cli_error;
 use crate::commands::routine::client::{RoutineClient, RoutineRun};
+use crate::errors::CliError;
+use crate::pagination::cursor_to_offset;
 use crate::Ctx;
 
 #[derive(ClapArgs)]
@@ -15,6 +17,9 @@ pub struct Args {
 }
 
 pub async fn run(ctx: Ctx, args: Args) -> i32 {
+    if let Err(msg) = cursor_to_offset(args.page.cursor.as_deref()) {
+        return map_cli_error(ctx.log_format, CliError::InvalidInput(msg));
+    }
     let client = match RoutineClient::from_ctx(&ctx) {
         Ok(client) => client,
         Err(err) => return map_cli_error(ctx.log_format, err),
@@ -23,7 +28,10 @@ pub async fn run(ctx: Ctx, args: Args) -> i32 {
         Ok(runs) => runs,
         Err(err) => return map_cli_error(ctx.log_format, err),
     };
-    let page = crate::pagination::page_slice(&runs, &args.page);
+    let page = match crate::pagination::page_slice(&runs, &args.page) {
+        Ok(page) => page,
+        Err(msg) => return map_cli_error(ctx.log_format, CliError::InvalidInput(msg)),
+    };
     match ctx.log_format {
         LogFormat::Json => crate::pagination::print_page_json(&page),
         LogFormat::Human => {

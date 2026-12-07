@@ -7,6 +7,8 @@ use clap::Args as ClapArgs;
 use url::Url;
 
 use crate::cli::LogFormat;
+use crate::errors::CliError;
+use crate::reporting::emit_cli_error;
 use crate::session_portal::resolve_deslicer_api_url;
 use crate::token_store::load_active_session;
 use crate::Ctx;
@@ -50,10 +52,7 @@ Hosted site (optional):
 pub fn run(ctx: Ctx, args: Args) -> i32 {
     match run_inner(&ctx, args) {
         Ok(()) => 0,
-        Err(message) => {
-            eprintln!("{message}");
-            1
-        }
+        Err(message) => emit_cli_error(ctx.log_format, &CliError::InvalidInput(message)),
     }
 }
 

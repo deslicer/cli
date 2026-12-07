@@ -33,7 +33,7 @@ deslicer schema --command "change plan"
 deslicer change plan --help
 ```
 
-`--help --json` is the same document as `schema` for that command. Prefer `schema` over help text: some flags still ship with a blank description. If the description is empty, do not invent a meaning. Read `docs/` or ask.
+`--help --json` and `-o json --no-input <command> --help` are the same document as `schema` for that command. Boolean flags such as `--no-input` do not consume the next word. `deslicer schema --command agent` describes `agent`. Prefer `schema` over help text: some flags still ship with a blank description. If the description is empty, do not invent a meaning. `deslicer schema --command update` includes `--version`. Read `docs/` or ask.
 
 Each command object includes `mutating` and `requires_yes`. Trust those fields, then apply the corrections in [COMMANDS.md](COMMANDS.md). That file is the full command index: every path, whether it writes, whether it needs `--yes`, and what happened on ops.deslicer.show. Do not invent a command that is not in `schema`. A bare parent (`change upgrade`, `org settings`) is not an action. `change validate` is a read only with `--report-only`; without that flag it runs validation.
 
@@ -98,6 +98,8 @@ Branch on the process exit code. The envelope field `error.exit_code` matches it
 `inventory validate` is separate: a bad environment file still prints a JSON report (`ok: false`, `issues`) and exits 1. Fix the file. Do not retry. A missing `.deslicer/environments/<stem>.yml` exits 2 `usage.invalid_input` with no report. That is a local gap, not a logout.
 
 On `https://ops.deslicer.show`, exit 15 `endpoint.not_available` means that host has no route. A 403 body of `path_not_allowed` is the same exit: the route is missing, or the credential's path allowlist denied it. Do not log in again. Seen for `routine`, `model`, `skill`, `billing`, `license`, `model byok`, `org roles`, `org teams`, `catalog`, `cloud stack`, `cloud stack credential`, `inventory apps`, `remediate analyse`, and `change jobs`. These reads succeed there: `change list`, `change show`, `change status`, `change validate --report-only`, `group list`, `inventory list`, `enroll list`, `agent list`, `doctor`, `docs`, `worker instructions`, `environment plan-matrix`, and `repo auth`.
+
+`environment plan-matrix --environment <stem>` exits 2 `usage.invalid_input` when `.deslicer/environments/<stem>.yml` is missing. A non-numeric `--cursor` exits 2 `usage.invalid_input` before any request (example: `--cursor 0`). An unknown `docs` topic exits 2 `usage.invalid_input` (example: `deslicer docs`). `completion <shell>` prints a shell script; explicit `-o json`, `--output json`, or `--json` exits 2 `usage.invalid_input` (example: `deslicer completion bash`). `doctor` does not call the portal. Its JSON sets `login_checked` to false. An expired stored device session fails the `api_url` check and exits 1. Do not use `doctor` as proof of login.
 
 Exit 0 does not mean `pending_approval`. Read `status`. `draft` and `not_started` are not approved. `change status` exits 14 for a terminal failure and still prints the status JSON on stdout.
 

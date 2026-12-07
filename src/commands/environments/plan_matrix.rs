@@ -92,8 +92,8 @@ impl PlanMatrixManager {
 
     fn read_environment(&self, stem: &str) -> Result<String, CliError> {
         let path = resolve_environment_path(&self.repo_root, stem).ok_or_else(|| {
-            CliError::Other(format!(
-                "environment file not found for {stem:?} under {DESLICER_ENVIRONMENTS_DIR}"
+            CliError::InvalidInput(format!(
+                "environment file not found for {stem:?} under {DESLICER_ENVIRONMENTS_DIR}. Example: deslicer environment plan-matrix --environment <stem>"
             ))
         })?;
         std::fs::read_to_string(&path)
@@ -162,5 +162,7 @@ mod tests {
             .discover(Some("missing"))
             .unwrap_err();
         assert!(error.to_string().contains("environment file not found"));
+        assert_eq!(error.exit_code(), 2);
+        assert!(matches!(error, CliError::InvalidInput(_)));
     }
 }

@@ -377,7 +377,7 @@ impl Client {
             }
             let all = self.fetch_all_plans_pages().await?;
             let filtered = filter_plans(&all, status, since, filter);
-            return Ok(crate::pagination::page_slice(&filtered, page));
+            return crate::pagination::page_slice(&filtered, page).map_err(CliError::InvalidInput);
         }
         if !page.wants_paging() {
             let all = self.fetch_all_plans_pages().await?;
@@ -412,7 +412,7 @@ impl Client {
 
         // Legacy Observer that ignores limit/offset and dumps the full array.
         if plans.len() > limit as usize {
-            return Ok(crate::pagination::page_slice(&plans, page));
+            return crate::pagination::page_slice(&plans, page).map_err(CliError::InvalidInput);
         }
 
         let next_cursor = crate::pagination::next_offset_cursor(offset, plans.len(), limit, total);

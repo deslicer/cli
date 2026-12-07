@@ -22,6 +22,11 @@ const VALUE_FLAGS: &[&str] = &[
     "--observer-api-url",
     "--ci-platform",
     "--log-format",
+    "-o",
+    "--output",
+    "--timeout",
+    "--retries",
+    "--command",
 ];
 
 /// Inserts `repl` or `run` after `agent` when the user omitted a subcommand.
@@ -31,7 +36,7 @@ where
     S: Into<OsString>,
 {
     let args: Vec<OsString> = args.into_iter().map(Into::into).collect();
-    let Some(agent_at) = args.iter().position(|arg| arg == AGENT) else {
+    let Some(agent_at) = find_agent_command(&args) else {
         return args;
     };
 
@@ -43,6 +48,31 @@ where
         None if has_help_flag(after) => args,
         None => insert_after(&args, agent_at, "repl"),
     }
+}
+
+/// Index of the `agent` command word. A later `agent` that is only a flag
+/// value (`schema --command agent`) is not the command.
+fn find_agent_command(args: &[OsString]) -> Option<usize> {
+    let mut i = 1usize;
+    while i < args.len() {
+        let token = args[i].to_string_lossy();
+        if token == "--" {
+            return args.get(i + 1).filter(|arg| *arg == AGENT).map(|_| i + 1);
+        }
+        if token.starts_with('-') {
+            if !token.contains('=') && takes_value(&token) && i + 1 < args.len() {
+                i += 2;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        if token == AGENT {
+            return Some(i);
+        }
+        return None;
+    }
+    None
 }
 
 fn first_positional(args: &[OsString]) -> Option<&OsStr> {
@@ -159,6 +189,46 @@ mod tests {
         assert_eq!(
             rewrite(&["deslicer", "auth", "login"]),
             ["deslicer", "auth", "login"]
+        );
+    }
+
+    #[test]
+    fn schema_command_agent_is_not_rewritten() {
+        assert_eq!(
+            rewrite(&["deslicer", "schema", "--command", "agent"]),
+            ["deslicer", "schema", "--command", "agent"]
+        );
+        assert_eq!(
+            rewrite(&[
+                "deslicer",
+                "-o",
+                "json",
+                "--no-input",
+                "schema",
+                "--command",
+                "agent"
+            ]),
+            [
+                "deslicer",
+                "-o",
+                "json",
+                "--no-input",
+                "schema",
+                "--command",
+                "agent"
+            ]
+        );
+    }
+
+    #[test]
+    fn output_flag_before_agent_still_inserts_repl() {
+        assert_eq!(
+            rewrite(&["deslicer", "-o", "json", "agent"]),
+            ["deslicer", "-o", "json", "agent", "repl"]
+        );
+        assert_eq!(
+            rewrite(&["deslicer", "--timeout", "30", "agent"]),
+            ["deslicer", "--timeout", "30", "agent", "repl"]
         );
     }
 }
