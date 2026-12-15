@@ -201,7 +201,7 @@ async fn change_list_does_not_send_ignored_filter_query_params() {
         .collect();
     Mock::given(method("GET"))
         .and(path("/api/v1/plans"))
-        .and(query_param("limit", "500"))
+        .and(query_param("limit", "50"))
         .and(query_param("offset", "0"))
         .respond_with(
             ResponseTemplate::new(200)
@@ -230,7 +230,7 @@ async fn change_list_does_not_send_ignored_filter_query_params() {
     let requests = server.received_requests().await.expect("requests");
     assert_eq!(requests.len(), 1);
     let query = requests[0].url.query().unwrap_or("");
-    assert!(query.contains("limit=500"));
+    assert!(query.contains("limit=50"));
     assert!(query.contains("offset=0"));
     assert!(
         !query.contains("status="),

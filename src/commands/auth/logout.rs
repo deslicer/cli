@@ -10,6 +10,9 @@ use crate::Ctx;
 pub struct Args {}
 
 pub async fn run(ctx: Ctx, _args: Args) -> i32 {
+    // A live device code is not the keyring session. Drop it even when the
+    // session clear fails, so logout cannot leave `device-pending.json` behind.
+    crate::device_flow::clear_pending_device_login();
     match CompositeTokenStore::default_store().and_then(|store| store.clear()) {
         Ok(()) => {
             print_output(

@@ -521,7 +521,9 @@ fn is_mutating_path(path: &str) -> bool {
     const MUTATING_SUFFIXES: &[&str] = &[
         "change plan",
         "change approve",
+        "change reject",
         "change deploy",
+        "change verify",
         "catalog plan",
         "upgrade plan",
         "change catalog plan",
@@ -623,6 +625,20 @@ mod tests {
         // Approve mutates without a local `--yes` gate (CI proxy / portal attest).
         assert_eq!(approve["requires_yes"], false);
         assert_eq!(approve["mutating"], true);
+    }
+
+    #[test]
+    fn schema_marks_reject_and_verify_mutating() {
+        let doc = build_schema(None).expect("schema");
+        let commands = doc["commands"].as_array().unwrap();
+        for path in ["change reject", "change verify"] {
+            let cmd = commands
+                .iter()
+                .find(|c| c["path"] == path)
+                .unwrap_or_else(|| panic!("missing {path}"));
+            assert_eq!(cmd["mutating"], true, "{path}");
+            assert_eq!(cmd["requires_yes"], false, "{path}");
+        }
     }
 
     #[test]

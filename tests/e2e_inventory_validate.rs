@@ -28,6 +28,26 @@ fn write_app(root: &std::path::Path, rel: &str) {
 }
 
 #[tokio::test]
+async fn inventory_validate_missing_file_exits_2() {
+    let dir = tempdir().expect("temp");
+    let ctx = Ctx {
+        deslicer_api_url: Url::parse("https://api.deslicer.ai").expect("url"),
+        observer_api_url: None,
+        ci_override: Some(CiPlatform::Local),
+        log_format: LogFormat::Json,
+    };
+    let code = validate::run(
+        ctx,
+        validate::Args {
+            environment: Some("missing-env".into()),
+            dir: Some(dir.path().to_path_buf()),
+        },
+    )
+    .await;
+    assert_eq!(code, 2);
+}
+
+#[tokio::test]
 #[allow(clippy::await_holding_lock)]
 async fn inventory_validate_accepts_known_group() {
     let _guard = env_lock().lock().expect("env lock");
