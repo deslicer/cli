@@ -6,6 +6,10 @@ The CLI uses a **resolve-then-direct** architecture: it calls deslicer-ai at `PO
 
 Repository: [github.com/deslicer/cli](https://github.com/deslicer/cli) · crates.io: [`deslicer-cli`](https://crates.io/crates/deslicer-cli)
 
+[Documentation](https://deslicer.ai/docs)
+
+What is a change plan? A change plan is a reviewable bundle of Splunk configuration changes that is created, reviewed, approved, and executed through the Deslicer Automation Platform (DAP). See [Change plans](https://deslicer.ai/docs/automation-platform/change-plans).
+
 ## Install
 
 **Homebrew**
@@ -154,6 +158,8 @@ See [docs/installation.md](docs/installation.md) and [docs/quickstart.md](docs/q
 
 ## Documentation
 
+- [Documentation](https://deslicer.ai/docs) — hosted Deslicer docs
+- [Change plans](https://deslicer.ai/docs/automation-platform/change-plans) — what a change plan is, including review, approval, and execution
 - [Command reference](docs/commands.md) — every command from the clap tree, including cloud, routine, remediate, model, billing, inventory apps, environment mapping, agent clone, registry plans, and `repo bootstrap --check`
 
 - [Architecture](docs/architecture.md) — how the CLI integrates with DAP and deslicer-ai
