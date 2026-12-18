@@ -30,6 +30,7 @@ fn command_reference_lists_every_schema_path() {
         "fleet apps list",
         "advisory summary",
         "certificate list",
+        "integration list",
         "--from-registry",
         "repo bootstrap --check",
         "org settings",

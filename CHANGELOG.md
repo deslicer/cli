@@ -7,6 +7,12 @@ tag is pushed; this file is the prepared copy.
 
 ## Unreleased
 
+- `deslicer integration` lists, shows, validates, and lists tools for tenant
+  integrations through `/api/cli/integrations`. Enable, disable, and add stay
+  dry-run unless `--yes`. Secret and OAuth setup print a portal URL. See
+  [docs/integrations.md](docs/integrations.md).
+- `gdi inspect` reports GDI-required integration coverage and points at
+  `deslicer integration list`.
 - `deslicer fleet`, `deslicer advisory`, and `deslicer certificate` cover Fleet apps,
   security advisories, and certificate inventory through device-session `/api/cli/*`
   routes. Install, status, remediate, mitigate, and deploy-plan stay dry-run unless `--yes`.

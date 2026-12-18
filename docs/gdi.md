@@ -7,8 +7,9 @@ The CLI does not prompt. Pass flags, read JSON, and stop for the signed-in owner
 ## Loop
 
 1. `deslicer -o json --no-input gdi inspect`
-2. Collect missing dataset fields from the human. Do not infer sourcetype, index, parser, or client IDs from a filename.
-3. Start only with explicit metadata:
+2. If inspect reports missing GDI integrations, run `deslicer integration gdi` or `deslicer integration list`. Enable or add only after a human asks. See [integrations.md](integrations.md).
+3. Collect missing dataset fields from the human. Do not infer sourcetype, index, parser, or client IDs from a filename.
+4. Start only with explicit metadata:
 
 ```bash
 deslicer -o json --no-input gdi start \
@@ -19,10 +20,10 @@ deslicer -o json --no-input gdi start \
 
 The same normalized dataset attaches to the existing run. A new target set needs a new `--revision`. Omit `--client` when the IDs are unknown; the run waits in `waiting_clients`.
 
-4. Read with `gdi status --run-id`. `ready_for_discovery` means intake only.
-5. Resume with explicit `--client` values. Never invent them.
-6. `gdi discover` is a networked lookup. Default `--allow-splunkbase` is false. Public fallback needs a separate human yes.
-7. `gdi rehearse` and `gdi pilot start` are synthetic. Label every result synthetic. `gdi pilot status` may return `reviewPath`. Only the signed-in owner decides in the portal.
+5. Read with `gdi status --run-id`. `ready_for_discovery` means intake only.
+6. Resume with explicit `--client` values. Never invent them.
+7. `gdi discover` is a networked lookup. Default `--allow-splunkbase` is false. Public fallback needs a separate human yes.
+8. `gdi rehearse` and `gdi pilot start` are synthetic. Label every result synthetic. `gdi pilot status` may return `reviewPath`. Only the signed-in owner decides in the portal.
 
 `gdi list` rediscovers run ids after a timeout. Default page size is 20, max 100. When another page exists, JSON includes `next_cursor` and human output prints the same cursor plus `deslicer gdi list --cursor …`.
 

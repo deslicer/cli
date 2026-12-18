@@ -11,9 +11,9 @@ Agents propose and inspect. Humans approve and run. The CLI is non-interactive: 
 
 ## When to use
 
-Use this skill before any `deslicer` invocation: install, login, inventory, change plans, GDI onboarding, Fleet apps, advisories, certificates, or a failed exit. <!-- pragma: allowlist secret -->
+Use this skill before any `deslicer` invocation: install, login, inventory, change plans, GDI onboarding, Fleet apps, advisories, certificates, integrations, or a failed exit. <!-- pragma: allowlist secret -->
 
-Do not use it to approve, deploy, verify, or pass `--yes` on your own. Those need an explicit human instruction in this turn. Repository and CI setup is [deslicer-repo-setup](../../../.agents/skills/deslicer-repo-setup/SKILL.md). A propose/inspect-only handoff is [deslicer-cli-propose-inspect](../../../.agents/skills/deslicer-cli-propose-inspect/SKILL.md). Durable UF file onboarding is [deslicer-gdi](../deslicer-gdi/SKILL.md). Fleet apps, advisories, and certificates are [deslicer-fleet](../deslicer-fleet/SKILL.md), [deslicer-advisory](../deslicer-advisory/SKILL.md), and [deslicer-certificate](../deslicer-certificate/SKILL.md). <!-- pragma: allowlist secret -->
+Do not use it to approve, deploy, verify, or pass `--yes` on your own. Those need an explicit human instruction in this turn. Repository and CI setup is [deslicer-repo-setup](../../../.agents/skills/deslicer-repo-setup/SKILL.md). A propose/inspect-only handoff is [deslicer-cli-propose-inspect](../../../.agents/skills/deslicer-cli-propose-inspect/SKILL.md). Durable UF file onboarding is [deslicer-gdi](../deslicer-gdi/SKILL.md). Fleet apps, advisories, certificates, and integrations are [deslicer-fleet](../deslicer-fleet/SKILL.md), [deslicer-advisory](../deslicer-advisory/SKILL.md), [deslicer-certificate](../deslicer-certificate/SKILL.md), and [deslicer-integration](../deslicer-integration/SKILL.md). <!-- pragma: allowlist secret -->
 
 ## Install and version
 
@@ -23,7 +23,7 @@ Install from [docs/installation.md](../../../docs/installation.md): Homebrew, `c
 deslicer --version
 ```
 
-Released v1.8.0 has `-o json` and the error envelope. It does not have `schema`. A build of current `main` does. If `deslicer schema` exits 2 with `usage.invalid`, discover commands with `--help` and keep using `-o json`. Released 1.9.1 has `schema` and no `gdi`, `fleet`, `advisory`, or `certificate`. Confirm the path with `deslicer schema --command "fleet apps list"` (or the matching GDI/advisory/certificate path) on the binary you will execute. <!-- pragma: allowlist secret -->
+Released v1.8.0 has `-o json` and the error envelope. It does not have `schema`. A build of current `main` does. If `deslicer schema` exits 2 with `usage.invalid`, discover commands with `--help` and keep using `-o json`. Released 1.9.1 has `schema` and no `gdi`, `fleet`, `advisory`, `certificate`, or `integration`. Confirm the path with `deslicer schema --command "fleet apps list"` (or the matching GDI/advisory/certificate/integration path) on the binary you will execute. <!-- pragma: allowlist secret -->
 
 ## Discover commands
 
@@ -35,7 +35,7 @@ deslicer change plan --help
 
 `--help --json` and `-o json --no-input <command> --help` are the same document as `schema` for that command. Boolean flags such as `--no-input` do not consume the next word. `deslicer schema --command agent` describes `agent`. Prefer `schema` over help text: some flags still ship with a blank description. If the description is empty, do not invent a meaning. Schema also publishes `examples` and accepted enum aliases such as `heavy_forwarder`. `deslicer schema --command update` includes `--version`. Read `docs/` or ask.
 
-Each command object includes `mutating` and `requires_yes`. Trust those fields. GDI writes mutate without `--yes`. Fleet, advisory, and certificate writes stay dry-run unless `--yes`.
+Each command object includes `mutating` and `requires_yes`. Trust those fields. GDI writes mutate without `--yes`. Fleet, advisory, certificate, and integration writes stay dry-run unless `--yes`. A device session is required for GDI, Fleet, advisory, certificate, and integration. A tools token is the wrong plane.
 
 ## JSON and errors
 

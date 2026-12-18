@@ -113,6 +113,7 @@ Singular nouns are canonical (`group`, `model`, `environment`, `cloud stack`). P
 | **fleet** | `deslicer fleet apps list` | Fleet apps, registry, Git sources, updates, and drift (device session). See [docs/fleet.md](docs/fleet.md) |
 | **advisory** | `deslicer advisory summary` | Advisory exposure and gated remediation drafts (device session). See [docs/advisories.md](docs/advisories.md) |
 | **certificate** | `deslicer certificate list` | Certificate inventory and deploy-plan drafts (device session). See [docs/certificates.md](docs/certificates.md) |
+| **integration** | `deslicer integration list` | Tenant integrations: list, validate, tools, and gated writes (device session). See [docs/integrations.md](docs/integrations.md) |
 | | `deslicer schema` | Machine-readable command, flag, and exit-code schema (JSON) | <!-- pragma: allowlist secret -->
 | | `deslicer update` | Self-update the binary from GitHub Releases (`--check` to preview) |
 

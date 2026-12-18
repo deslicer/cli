@@ -16,6 +16,7 @@ pub mod fleet;
 pub mod gdi;
 pub mod groups;
 pub mod init;
+pub mod integration;
 pub mod inventory;
 pub mod license;
 pub mod models;

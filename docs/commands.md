@@ -49,6 +49,7 @@ Splunk writes also live under `change`. The older path still works and warns:
 - **Fleet apps:** `fleet apps list|registry list|git list|git repos|updates|drift|install`. Device session. Install is dry-run unless `--yes` and never approves or deploys. See [fleet.md](fleet.md).
 - **Security advisories:** `advisory summary|list|catalog|show|host|status|remediate-preview|remediate|mitigate`. Writes are dry-run unless `--yes`. See [advisories.md](advisories.md).
 - **Certificates:** `certificate list|observed|expiring|show|deploy-preview|deploy-plan`. Deploy-plan is dry-run unless `--yes` and never issues or deploys. See [certificates.md](certificates.md).
+- **Integrations:** `integration list|show|tools|templates|validate|gdi|enable|disable|add`. Device session. Writes are dry-run unless `--yes`. Secrets stay in the UI. See [integrations.md](integrations.md).
 - **Registry plans:** `change plan --from-registry <app>@<version> --target-group <group>`.
 - **Repo readiness:** `repo bootstrap --check --installation <id>` (optional `--dir`, `--repo-id`). Create stays dry-run unless `--yes`.
 - **Org, skill, license, catalog, upgrade:** `org roles|teams|switch|settings`, `skill list|import`, `license status|bind`, `catalog list|show|plan`, `upgrade readiness|preview|plan`.
@@ -106,6 +107,16 @@ List commands accept `--filter` (case-insensitive substring) plus `--limit` / `-
 | `certificate show` | Show one managed certificate |  |
 | `certificate deploy-preview` | Preview certificate deploy-plan change items (read-only) |  |
 | `certificate deploy-plan` | Draft a certificate deploy plan (dry-run unless --yes). Never deploys. | mutating, dry-run unless --yes |
+| `integration` | Tenant integrations: list, validate, tools, and gated enable/disable/add (device session) |  |
+| `integration list` | List configured integrations | paginated |
+| `integration show` | Show one integration |  |
+| `integration tools` | List cached tools for one integration | paginated |
+| `integration templates` | List available integration templates | paginated |
+| `integration validate` | Check that a saved integration can connect |  |
+| `integration gdi` | Show GDI-required integration coverage |  |
+| `integration enable` | Enable an integration (dry-run unless --yes) | mutating, dry-run unless --yes |
+| `integration disable` | Disable an integration (dry-run unless --yes) | mutating, dry-run unless --yes |
+| `integration add` | Add an integration (dry-run unless --yes). Secret and OAuth setup stay in the UI. | mutating, dry-run unless --yes |
 | `app-state` | Fingerprint a Splunk app directory and manage immutable local objects | |
 | `app-state fingerprint` | Hash an app directory | |
 | `app-state publish` | Store immutable objects for an app directory | mutating, dry-run unless --yes |

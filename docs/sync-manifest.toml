@@ -81,6 +81,11 @@ source = "docs/certificates.md"
 dest = "certificates.md"
 
 [[page]]
+id = "integrations"
+source = "docs/integrations.md"
+dest = "integrations.md"
+
+[[page]]
 id = "commands"
 source = "docs/commands.md"
 dest = "10-commands.md"

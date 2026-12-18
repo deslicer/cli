@@ -595,6 +595,9 @@ fn is_mutating_path(path: &str) -> bool {
         "advisory remediate",
         "advisory mitigate",
         "certificate deploy-plan",
+        "integration enable",
+        "integration disable",
+        "integration add",
         "init",
         "repo bootstrap",
         "repo refresh",
@@ -656,6 +659,12 @@ mod tests {
             .expect("certificate deploy-plan");
         assert_eq!(cert_plan["mutating"], true);
         assert_eq!(cert_plan["requires_yes"], true);
+        let integration_enable = commands
+            .iter()
+            .find(|c| c["path"] == "integration enable")
+            .expect("integration enable");
+        assert_eq!(integration_enable["mutating"], true);
+        assert_eq!(integration_enable["requires_yes"], true);
         let examples = gdi_start["examples"]
             .as_array()
             .expect("gdi start examples");

@@ -105,6 +105,9 @@ pub enum Command {
     /// Certificate inventory and deploy-plan drafts (device session)
     #[command(subcommand)]
     Certificate(crate::commands::certificate::CertificateCmd),
+    /// Tenant integrations: list, validate, tools, and gated enable/disable/add (device session)
+    #[command(subcommand)]
+    Integration(crate::commands::integration::IntegrationCmd),
     /// Sign in, check CI identity, and manage stored credentials
     #[command(subcommand)]
     Auth(crate::commands::auth::AuthCmd),
@@ -252,6 +255,7 @@ impl Cli {
             Command::Fleet(cmd) => crate::commands::fleet::dispatch(ctx, cmd).await,
             Command::Advisory(cmd) => crate::commands::advisory::dispatch(ctx, cmd).await,
             Command::Certificate(cmd) => crate::commands::certificate::dispatch(ctx, cmd).await,
+            Command::Integration(cmd) => crate::commands::integration::dispatch(ctx, cmd).await,
             Command::Auth(cmd) => crate::commands::auth::dispatch(ctx, cmd).await,
             Command::Change(cmd) => crate::commands::change::dispatch(ctx, cmd).await,
             Command::Cloud(cmd) => crate::commands::acs::dispatch(ctx, cmd).await,

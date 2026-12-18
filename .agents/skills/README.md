@@ -16,7 +16,8 @@ requested plan and its evidence. Both stop before approval/deployment.
 Durable UF file onboarding is [deslicer-gdi](deslicer-gdi/SKILL.md).
 Fleet apps are [deslicer-fleet](deslicer-fleet/SKILL.md). Security advisories
 are [deslicer-advisory](deslicer-advisory/SKILL.md). Certificate inventory is
-[deslicer-certificate](deslicer-certificate/SKILL.md).
+[deslicer-certificate](deslicer-certificate/SKILL.md). Tenant integrations
+are [deslicer-integration](deslicer-integration/SKILL.md).
 
 **A2 is the default for new GitHub setups unless another path is requested.**
 Existing App/OIDC setups are preserved, not automatically migrated.

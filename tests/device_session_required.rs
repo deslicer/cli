@@ -131,3 +131,9 @@ fn gdi_inspect_with_static_token_exits_4() {
     let _guard = env_lock();
     assert_device_session_required(&["gdi", "inspect"]);
 }
+
+#[test]
+fn integration_list_with_static_token_exits_4() {
+    let _guard = env_lock();
+    assert_device_session_required(&["integration", "list"]);
+}

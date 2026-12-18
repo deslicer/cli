@@ -176,6 +176,16 @@ pub const TOPICS: &[Topic] = &[
         sync: true,
     },
     Topic {
+        id: "integrations",
+        aliases: &["integration", "tools"],
+        title: "Integrations",
+        summary: "List, validate, and manage tenant integrations",
+        source_file: "docs/integrations.md",
+        dest_file: "integrations.md",
+        anchor: None,
+        sync: true,
+    },
+    Topic {
         id: "commands",
         aliases: &["command-reference", "reference"],
         title: "Command reference",
