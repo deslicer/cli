@@ -107,3 +107,27 @@ fn worker_instructions_with_static_token_exits_4() {
     let _guard = env_lock();
     assert_device_session_required(&["worker", "instructions"]);
 }
+
+#[test]
+fn fleet_apps_list_with_static_token_exits_4() {
+    let _guard = env_lock();
+    assert_device_session_required(&["fleet", "apps", "list"]);
+}
+
+#[test]
+fn advisory_summary_with_static_token_exits_4() {
+    let _guard = env_lock();
+    assert_device_session_required(&["advisory", "summary"]);
+}
+
+#[test]
+fn certificate_list_with_static_token_exits_4() {
+    let _guard = env_lock();
+    assert_device_session_required(&["certificate", "list"]);
+}
+
+#[test]
+fn gdi_inspect_with_static_token_exits_4() {
+    let _guard = env_lock();
+    assert_device_session_required(&["gdi", "inspect"]);
+}

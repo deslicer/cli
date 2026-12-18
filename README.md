@@ -109,6 +109,10 @@ Singular nouns are canonical (`group`, `model`, `environment`, `cloud stack`). P
 | **agent** | `deslicer agent run` | One-shot run (Orchestrator by default; `-a` for name or id) |
 | **agent** | `deslicer agent resume` | Continue the last conversation (REPL on a TTY; pass a prompt otherwise) |
 | **agent** | `deslicer agent logs` | Read or follow a run (`--follow`; omit the id for the latest) |
+| **gdi** | `deslicer gdi inspect` | Durable UF file onboarding (device session). See [docs/gdi.md](docs/gdi.md) |
+| **fleet** | `deslicer fleet apps list` | Fleet apps, registry, Git sources, updates, and drift (device session). See [docs/fleet.md](docs/fleet.md) |
+| **advisory** | `deslicer advisory summary` | Advisory exposure and gated remediation drafts (device session). See [docs/advisories.md](docs/advisories.md) |
+| **certificate** | `deslicer certificate list` | Certificate inventory and deploy-plan drafts (device session). See [docs/certificates.md](docs/certificates.md) |
 | | `deslicer schema` | Machine-readable command, flag, and exit-code schema (JSON) | <!-- pragma: allowlist secret -->
 | | `deslicer update` | Self-update the binary from GitHub Releases (`--check` to preview) |
 
@@ -161,6 +165,7 @@ See [docs/installation.md](docs/installation.md) and [docs/quickstart.md](docs/q
 - [Plan-runner E2E](docs/plan-runner-e2e.md) — enroll → worker → draft → approve smoke runbook
 - [Bundle flow](docs/bundle-flow.md) — GitHub-App-free plans from a local directory
 - [Agent runs](docs/agent-runs.md) — run a deslicer-ai agent from a terminal or a pipeline
+- [GDI file onboarding](docs/gdi.md) — durable UF intake through `deslicer gdi`
 - [CI outputs](docs/ci-outputs.md) — output variables per command and CI platform
 - [Local testing](docs/local-testing.md) — build from source and test against a local Observer
 - [Installation](docs/installation.md) — Homebrew, cargo, curl, Docker, and CI platform matrix

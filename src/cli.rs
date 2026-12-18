@@ -16,6 +16,7 @@ use crate::reporting::{emit_log_format_deprecation, emit_output_conflict, resolv
         ")"
     ),
     about,
+    verbatim_doc_comment,
     after_help = "Exit codes: see docs/exit-codes.md in the deslicer/cli repository."
 )]
 pub struct Cli {
@@ -78,7 +79,8 @@ pub struct Cli {
         alias = "non-interactive",
         global = true,
         env = "DESLICER_NO_INPUT",
-        action = clap::ArgAction::SetTrue
+        action = clap::ArgAction::SetTrue,
+        value_parser = clap::builder::BoolishValueParser::new(),
     )]
     pub no_input: bool,
 
@@ -91,6 +93,18 @@ pub enum Command {
     /// Talk to an agent (REPL by default; device session)
     #[command(subcommand)]
     Agent(crate::commands::agent::AgentCmd),
+    /// Durable GDI file onboarding (device session)
+    #[command(subcommand)]
+    Gdi(crate::commands::gdi::GdiCmd),
+    /// Fleet apps, registry, Git sources, updates, and drift (device session)
+    #[command(subcommand)]
+    Fleet(crate::commands::fleet::FleetCmd),
+    /// Security advisories: catalog, exposures, and gated drafts (device session)
+    #[command(subcommand)]
+    Advisory(crate::commands::advisory::AdvisoryCmd),
+    /// Certificate inventory and deploy-plan drafts (device session)
+    #[command(subcommand)]
+    Certificate(crate::commands::certificate::CertificateCmd),
     /// Sign in, check CI identity, and manage stored credentials
     #[command(subcommand)]
     Auth(crate::commands::auth::AuthCmd),
@@ -234,6 +248,10 @@ impl Cli {
         }
         match self.command {
             Command::Agent(cmd) => crate::commands::agent::dispatch(ctx, cmd).await,
+            Command::Gdi(cmd) => crate::commands::gdi::dispatch(ctx, cmd).await,
+            Command::Fleet(cmd) => crate::commands::fleet::dispatch(ctx, cmd).await,
+            Command::Advisory(cmd) => crate::commands::advisory::dispatch(ctx, cmd).await,
+            Command::Certificate(cmd) => crate::commands::certificate::dispatch(ctx, cmd).await,
             Command::Auth(cmd) => crate::commands::auth::dispatch(ctx, cmd).await,
             Command::Change(cmd) => crate::commands::change::dispatch(ctx, cmd).await,
             Command::Cloud(cmd) => crate::commands::acs::dispatch(ctx, cmd).await,

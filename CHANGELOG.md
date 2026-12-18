@@ -5,6 +5,23 @@ User-facing notes for the CLI. Older releases are on the
 The published notes are generated from merged pull requests when the
 tag is pushed; this file is the prepared copy.
 
+## Unreleased
+
+- `deslicer fleet`, `deslicer advisory`, and `deslicer certificate` cover Fleet apps,
+  security advisories, and certificate inventory through device-session `/api/cli/*`
+  routes. Install, status, remediate, mitigate, and deploy-plan stay dry-run unless `--yes`.
+- `deslicer gdi` drives durable Universal Forwarder file onboarding on deslicer-ai
+  (`inspect`, `list`, `start`, `status`, `resume`, `discover`, `rehearse`,
+  `pilot start`, `pilot status`). Device session required. See [docs/gdi.md](docs/gdi.md).
+- `auth login --no-wait` stores the pending device code. A later `--wait` on the
+  same `--deslicer-api-url` polls that code instead of starting a new one.
+- `deslicer schema` publishes command examples and parser aliases. Human
+  `gdi list` prints `next_cursor` when another page exists. GDI `access_denied`
+  exits 4 instead of 1.
+- `upgrade readiness`, `upgrade preview`, and `upgrade plan` send Observer
+  `hosts.id` (the package-API row id) after resolving a hostname or agent
+  `host_id`.
+
 ## 1.8.0 — Unreleased
 
 Minor release with a **breaking default** for non-TTY stdout. Compare with

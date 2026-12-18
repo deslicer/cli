@@ -1,6 +1,6 @@
 ---
 name: deslicer-cli # pragma: allowlist secret
-description: "Use when an AI coding agent installs or runs the deslicer CLI, hits a non-zero exit, parses JSON output, or is about to authenticate, plan, validate, approve, deploy, verify, or revert a Splunk change." # pragma: allowlist secret
+description: "Use when an AI coding agent installs or runs the deslicer CLI, hits a non-zero exit, parses JSON output, or is about to authenticate, plan, validate, approve, deploy, verify, revert a Splunk change, run GDI file onboarding, or inspect Fleet apps, advisories, or certificates." # pragma: allowlist secret
 ---
 
 # Deslicer CLI <!-- pragma: allowlist secret -->
@@ -11,9 +11,9 @@ Agents propose and inspect. Humans approve and run. The CLI is non-interactive: 
 
 ## When to use
 
-Use this skill before any `deslicer` invocation: install, login, inventory, change plans, or a failed exit. <!-- pragma: allowlist secret -->
+Use this skill before any `deslicer` invocation: install, login, inventory, change plans, GDI onboarding, Fleet apps, advisories, certificates, or a failed exit. <!-- pragma: allowlist secret -->
 
-Do not use it to approve, deploy, verify, or pass `--yes` on your own. Those need an explicit human instruction in this turn. Repository and CI setup is [deslicer-repo-setup](../../../.agents/skills/deslicer-repo-setup/SKILL.md). A propose/inspect-only handoff is [deslicer-cli-propose-inspect](../../../.agents/skills/deslicer-cli-propose-inspect/SKILL.md). <!-- pragma: allowlist secret -->
+Do not use it to approve, deploy, verify, or pass `--yes` on your own. Those need an explicit human instruction in this turn. Repository and CI setup is [deslicer-repo-setup](../../../.agents/skills/deslicer-repo-setup/SKILL.md). A propose/inspect-only handoff is [deslicer-cli-propose-inspect](../../../.agents/skills/deslicer-cli-propose-inspect/SKILL.md). Durable UF file onboarding is [deslicer-gdi](../deslicer-gdi/SKILL.md). Fleet apps, advisories, and certificates are [deslicer-fleet](../deslicer-fleet/SKILL.md), [deslicer-advisory](../deslicer-advisory/SKILL.md), and [deslicer-certificate](../deslicer-certificate/SKILL.md). <!-- pragma: allowlist secret -->
 
 ## Install and version
 
@@ -23,7 +23,7 @@ Install from [docs/installation.md](../../../docs/installation.md): Homebrew, `c
 deslicer --version
 ```
 
-Released v1.8.0 has `-o json` and the error envelope. It does not have `schema`. A build of current `main` does. If `deslicer schema` exits 2 with `usage.invalid`, discover commands with `--help` and keep using `-o json`. <!-- pragma: allowlist secret -->
+Released v1.8.0 has `-o json` and the error envelope. It does not have `schema`. A build of current `main` does. If `deslicer schema` exits 2 with `usage.invalid`, discover commands with `--help` and keep using `-o json`. Released 1.9.1 has `schema` and no `gdi`, `fleet`, `advisory`, or `certificate`. Confirm the path with `deslicer schema --command "fleet apps list"` (or the matching GDI/advisory/certificate path) on the binary you will execute. <!-- pragma: allowlist secret -->
 
 ## Discover commands
 
@@ -33,9 +33,9 @@ deslicer schema --command "change plan"
 deslicer change plan --help
 ```
 
-`--help --json` and `-o json --no-input <command> --help` are the same document as `schema` for that command. Boolean flags such as `--no-input` do not consume the next word. `deslicer schema --command agent` describes `agent`. Prefer `schema` over help text: some flags still ship with a blank description. If the description is empty, do not invent a meaning. `deslicer schema --command update` includes `--version`. Read `docs/` or ask.
+`--help --json` and `-o json --no-input <command> --help` are the same document as `schema` for that command. Boolean flags such as `--no-input` do not consume the next word. `deslicer schema --command agent` describes `agent`. Prefer `schema` over help text: some flags still ship with a blank description. If the description is empty, do not invent a meaning. Schema also publishes `examples` and accepted enum aliases such as `heavy_forwarder`. `deslicer schema --command update` includes `--version`. Read `docs/` or ask.
 
-Each command object includes `mutating` and `requires_yes`. Trust those fields.
+Each command object includes `mutating` and `requires_yes`. Trust those fields. GDI writes mutate without `--yes`. Fleet, advisory, and certificate writes stay dry-run unless `--yes`.
 
 ## JSON and errors
 
@@ -50,6 +50,7 @@ Parse stdout as a stream of lines:
 - `change status` prints JSON even when human output was requested.
 - `init` may mix a JSON line with prose. Read the JSON line.
 - `change validate` does not use `-o`. Pass `--format json`.
+- `gdi`, `fleet`, `advisory`, and `certificate` print one pretty JSON document. Parse the whole stdout.
 
 On a non-zero exit in JSON mode, the last stderr line is one envelope:
 
@@ -124,11 +125,13 @@ Device login from an agent:
 deslicer -o json --no-input auth login --no-wait
 ```
 
-Exit 4, `auth.pending`. Stdout has `user_code` and `verification_uri` (`logged_in: false`). Show those to the human and stop. After they say they approved, run `deslicer -o json --no-input auth login --wait`. `--no-input` never opens a browser. Without `--no-wait` or `--wait`, a non-interactive `auth login` fails fast instead of starting the flow. <!-- pragma: allowlist secret -->
+Exit 4, `auth.pending`. Stdout has `user_code` and `verification_uri` (`logged_in: false`). The pending device code is stored for that `--deslicer-api-url`. Show those to the human and stop. After they say they approved, run `deslicer -o json --no-input auth login --wait` with the same API URL. `--wait` polls the stored code and starts a new code only when nothing is pending. `--no-input` never opens a browser. Without `--no-wait` or `--wait`, a non-interactive `auth login` fails fast instead of starting the flow. <!-- pragma: allowlist secret -->
 
 The device session is one OS keyring entry (`deslicer-cli` / `device-session`), with a 0600 fallback at `~/.config/deslicer/credentials.toml` (`DESLICER_CONFIG_DIR`, or `DESLICER_TOKEN_STORE=file`). Changing `HOME` does not drop the keyring entry. The stored credential is bound to its API origin. A conflicting API override produces exit 4 (`auth.session_origin_mismatch`) before an authenticated request. `auth status` reports `observer_api_url`, `session_deslicer_api_url`, `cli_deslicer_api_url`, and `api_url_drift`. `whoami` for a device session does not include the origin. If `api_url_drift` is true, stop. Re-login on the intended portal or drop `DESLICER_API_URL` / `--deslicer-api-url`. `deslicer auth logout` clears the stored session. Read `expires_at` from `whoami` or `auth status`; do not assume a lifetime. <!-- pragma: allowlist secret -->
 
 A tools token is sent only when both `OBSERVER_API_URL` and `DESLICER_API_TOKEN` are set. Otherwise a device session wins and the token is ignored. `whoami` with `details.verified: false` means the identity route was unavailable and the fallback groups probe could not verify the token. A rejected token produces exit 4 (`auth.api_token_rejected`). <!-- pragma: allowlist secret -->
+
+`gdi`, `fleet`, `advisory`, and `certificate` reads need a device session. A tools-token `whoami` is not enough. Those commands exit 4 `auth.device_session_required` when only a static token is present. Fleet, advisory, and certificate writes print a local dry-run without a session until `--yes`.
 
 Staging, show, and production are different portals and observers. Never reuse a token or a device session across them.
 
@@ -169,6 +172,8 @@ deslicer -o json change plan --environment example-prod --target-group example_s
 - Do not mix `DESLICER_API_URL`, `OBSERVER_API_URL`, or credentials across environments. One origin per shell. <!-- pragma: allowlist secret -->
 - Do not print secrets. Placeholders only in examples.
 - Do not use `deslicer agent run` as a stand-in for this loop. <!-- pragma: allowlist secret -->
+- Do not use `deslicer agent run` as a stand-in for `deslicer gdi`. GDI writes (`start`, `resume`, `discover`, `rehearse`, `pilot start`) need an explicit human request. Approval stays with the signed-in owner.
+- Fleet, advisory, and certificate writes (`fleet apps install`, `advisory status|remediate|mitigate`, `certificate deploy-plan`) are dry-run unless `--yes`. Do not pass `--yes` unless the latest message names that action. Reads (`fleet apps list`, `advisory summary`, `certificate list`) are fine. Page Fleet/advisory/certificate lists with `--limit` and `--offset`. Page GDI lists with `--limit` and `--cursor`.
 
 | Excuse | What to do instead |
 |---|---|

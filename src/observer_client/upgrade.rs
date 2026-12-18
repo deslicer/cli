@@ -24,9 +24,25 @@ pub const UPGRADE_ROLE_GROUPS: &[&str] = &[
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EnrolledHost {
+    /// External agent UUID (`host_id` on `GET /api/v1/hosts`).
+    #[serde(default)]
     pub host_id: String,
+    /// Observer row id used by `/api/v1/splunk-packages/*`.
+    #[serde(default)]
+    pub id: Option<String>,
     #[serde(default)]
     pub hostname: Option<String>,
+}
+
+impl EnrolledHost {
+    /// Package APIs key hosts by Observer `id`, falling back to `host_id`.
+    pub fn package_id(&self) -> &str {
+        self.id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or(self.host_id.as_str())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -166,6 +182,7 @@ pub fn resolve_targets(
             .iter()
             .filter(|h| {
                 h.host_id.eq_ignore_ascii_case(t)
+                    || h.package_id().eq_ignore_ascii_case(t)
                     || h.hostname
                         .as_deref()
                         .is_some_and(|n| n.eq_ignore_ascii_case(t))
@@ -173,8 +190,9 @@ pub fn resolve_targets(
             .collect();
         match matches.as_slice() {
             [one] => {
-                if !out.contains(&one.host_id) {
-                    out.push(one.host_id.clone());
+                let package_id = one.package_id().to_string();
+                if !out.contains(&package_id) {
+                    out.push(package_id);
                 }
             }
             [] => {
@@ -201,10 +219,12 @@ mod tests {
         vec![
             EnrolledHost {
                 host_id: "h-1".into(),
+                id: Some("row-1".into()),
                 hostname: Some("sh1".into()),
             },
             EnrolledHost {
                 host_id: "h-2".into(),
+                id: Some("row-2".into()),
                 hostname: Some("idx1".into()),
             },
         ]
@@ -213,7 +233,7 @@ mod tests {
     #[test]
     fn resolves_hostname_and_uuid() {
         let ids = resolve_targets(&hosts(), &["SH1".into(), "h-2".into(), "sh1".into()]).unwrap();
-        assert_eq!(ids, vec!["h-1", "h-2"]);
+        assert_eq!(ids, vec!["row-1", "row-2"]);
     }
 
     #[test]

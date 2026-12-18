@@ -61,6 +61,26 @@ source = "docs/agent-runs.md"
 dest = "09-agent-runs.md"
 
 [[page]]
+id = "gdi"
+source = "docs/gdi.md"
+dest = "gdi.md"
+
+[[page]]
+id = "fleet"
+source = "docs/fleet.md"
+dest = "fleet.md"
+
+[[page]]
+id = "advisories"
+source = "docs/advisories.md"
+dest = "advisories.md"
+
+[[page]]
+id = "certificates"
+source = "docs/certificates.md"
+dest = "certificates.md"
+
+[[page]]
 id = "commands"
 source = "docs/commands.md"
 dest = "10-commands.md"
