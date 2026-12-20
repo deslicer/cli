@@ -28,6 +28,7 @@ fn command_reference_lists_every_schema_path() {
         "gdi inspect",
         "gdi start",
         "fleet apps list",
+        "fleet hosts list",
         "advisory summary",
         "certificate list",
         "integration list",

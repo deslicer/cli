@@ -46,7 +46,7 @@ Splunk writes also live under `change`. The older path still works and warns:
 - **Environment mappings:** `environment mapping list|set|adopt`. Writes are dry-run unless `--yes`.
 - **Agent clone:** `agent clone` (dry-run unless `--yes`).
 - **GDI onboarding:** `gdi inspect|list|start|status|resume|discover|rehearse` and `gdi pilot start|status`. Device session. See [gdi.md](gdi.md).
-- **Fleet apps:** `fleet apps list|registry list|git list|git repos|updates|drift|install`. Device session. Install is dry-run unless `--yes` and never approves or deploys. See [fleet.md](fleet.md).
+- **Fleet:** `fleet hosts list|show|status|shc` and `fleet apps list|registry list|git list|git repos|updates|drift|install`. Device session. Install is dry-run unless `--yes` and never approves or deploys. See [fleet.md](fleet.md).
 - **Security advisories:** `advisory summary|list|catalog|show|host|status|remediate-preview|remediate|mitigate`. Writes are dry-run unless `--yes`. See [advisories.md](advisories.md).
 - **Certificates:** `certificate list|observed|expiring|show|deploy-preview|deploy-plan`. Deploy-plan is dry-run unless `--yes` and never issues or deploys. See [certificates.md](certificates.md).
 - **Integrations:** `integration list|show|tools|templates|validate|gdi|enable|disable|add`. Device session. Writes are dry-run unless `--yes`. Secrets stay in the UI. See [integrations.md](integrations.md).
@@ -79,7 +79,7 @@ List commands accept `--filter` (case-insensitive substring) plus `--limit` / `-
 | `gdi pilot` | Local synthetic pilot worker |  |
 | `gdi pilot start` | Start or attach to the local synthetic pilot for a ready two-client intake | mutating |
 | `gdi pilot status` | Read the local synthetic pilot status and review path |  |
-| `fleet` | Fleet apps, registry, Git sources, updates, and drift (device session) |  |
+| `fleet` | Fleet apps, hosts, registry, Git sources, updates, and drift (device session) |  |
 | `fleet apps` | Fleet Splunk apps |  |
 | `fleet apps list` | List observed fleet apps | paginated |
 | `fleet apps registry` | Search the App Registry catalog |  |
@@ -90,6 +90,11 @@ List commands accept `--filter` (case-insensitive substring) plus `--limit` / `-
 | `fleet apps updates` | List registry-bound apps and pins |  |
 | `fleet apps drift` | List app drift findings |  |
 | `fleet apps install` | Draft a registry install plan (dry-run unless --yes). Never approves or deploys. | mutating, dry-run unless --yes |
+| `fleet hosts` | Enrolled fleet hosts, status badges, storage samples, and SHC members |  |
+| `fleet hosts list` | List enrolled fleet hosts with status badges and storage sample time | paginated |
+| `fleet hosts show` | Show one fleet host, including storage sample time |  |
+| `fleet hosts status` | Read one host operational status |  |
+| `fleet hosts shc` | List SHC members and captain observations | paginated |
 | `advisory` | Security advisories (device session) |  |
 | `advisory summary` | Advisory exposure summary |  |
 | `advisory list` | List advisory exposures | paginated |

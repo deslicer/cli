@@ -14,7 +14,7 @@ Git, CI configuration, and publishing; continue with
 [deslicer-cli-propose-inspect](deslicer-cli-propose-inspect/SKILL.md) for a
 requested plan and its evidence. Both stop before approval/deployment.
 Durable UF file onboarding is [deslicer-gdi](deslicer-gdi/SKILL.md).
-Fleet apps are [deslicer-fleet](deslicer-fleet/SKILL.md). Security advisories
+Fleet hosts and apps are [deslicer-fleet](deslicer-fleet/SKILL.md). Security advisories
 are [deslicer-advisory](deslicer-advisory/SKILL.md). Certificate inventory is
 [deslicer-certificate](deslicer-certificate/SKILL.md). Tenant integrations
 are [deslicer-integration](deslicer-integration/SKILL.md).

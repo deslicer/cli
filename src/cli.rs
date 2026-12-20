@@ -96,7 +96,7 @@ pub enum Command {
     /// Durable GDI file onboarding (device session)
     #[command(subcommand)]
     Gdi(crate::commands::gdi::GdiCmd),
-    /// Fleet apps, registry, Git sources, updates, and drift (device session)
+    /// Fleet apps, hosts, registry, Git sources, updates, and drift (device session)
     #[command(subcommand)]
     Fleet(crate::commands::fleet::FleetCmd),
     /// Security advisories: catalog, exposures, and gated drafts (device session)

@@ -1,6 +1,21 @@
-# Fleet apps (`deslicer fleet`)
+# Fleet (`deslicer fleet`)
 
 Device session required. These commands call `/api/cli/fleet` on the portal that minted the session.
+
+## Hosts
+
+Paged host list with liveness and Splunk status badges plus storage sample time. Show and status read one host. SHC members use one batched observation list.
+
+```
+deslicer fleet hosts list --limit 50
+deslicer fleet hosts show --host-id 11111111-1111-4111-8111-111111111111
+deslicer fleet hosts status --host-id 11111111-1111-4111-8111-111111111111
+deslicer fleet hosts shc --limit 50
+```
+
+`--host-id` is the Observer host UUID from `fleet hosts list`. Responses omit raw `host_facts` and credentials.
+
+## Apps
 
 Reads:
 

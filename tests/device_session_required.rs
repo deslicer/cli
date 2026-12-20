@@ -115,6 +115,12 @@ fn fleet_apps_list_with_static_token_exits_4() {
 }
 
 #[test]
+fn fleet_hosts_list_with_static_token_exits_4() {
+    let _guard = env_lock();
+    assert_device_session_required(&["fleet", "hosts", "list"]);
+}
+
+#[test]
 fn advisory_summary_with_static_token_exits_4() {
     let _guard = env_lock();
     assert_device_session_required(&["advisory", "summary"]);

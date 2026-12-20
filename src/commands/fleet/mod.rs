@@ -1,4 +1,6 @@
-//! Fleet apps, registry, Git sources, updates, and drift (device session).
+//! Fleet apps, hosts, registry, Git sources, updates, and drift (device session).
+
+mod hosts;
 
 use clap::{Args as ClapArgs, Subcommand};
 use serde_json::json;
@@ -16,6 +18,9 @@ pub enum FleetCmd {
     /// Fleet Splunk apps
     #[command(subcommand)]
     Apps(AppsCmd),
+    /// Enrolled fleet hosts, status badges, storage samples, and SHC members
+    #[command(subcommand)]
+    Hosts(hosts::HostsCmd),
 }
 
 #[derive(Subcommand)]
@@ -150,6 +155,7 @@ async fn get(ctx: &Ctx, query: Vec<(&str, String)>) -> i32 {
 
 pub async fn dispatch(ctx: Ctx, cmd: FleetCmd) -> i32 {
     match cmd {
+        FleetCmd::Hosts(hosts_cmd) => hosts::dispatch(ctx, hosts_cmd).await,
         FleetCmd::Apps(AppsCmd::List(args)) => {
             get(
                 &ctx,

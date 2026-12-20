@@ -1,6 +1,6 @@
 ---
 name: deslicer-cli # pragma: allowlist secret
-description: "Use when an AI coding agent installs or runs the deslicer CLI, hits a non-zero exit, parses JSON output, or is about to authenticate, plan, validate, approve, deploy, verify, revert a Splunk change, run GDI file onboarding, or inspect Fleet apps, advisories, or certificates." # pragma: allowlist secret
+description: "Use when an AI coding agent installs or runs the deslicer CLI, hits a non-zero exit, parses JSON output, or is about to authenticate, plan, validate, approve, deploy, verify, revert a Splunk change, run GDI file onboarding, or inspect Fleet hosts or apps, advisories, or certificates." # pragma: allowlist secret
 ---
 
 # Deslicer CLI <!-- pragma: allowlist secret -->
@@ -11,9 +11,9 @@ Agents propose and inspect. Humans approve and run. The CLI is non-interactive: 
 
 ## When to use
 
-Use this skill before any `deslicer` invocation: install, login, inventory, change plans, GDI onboarding, Fleet apps, advisories, certificates, integrations, or a failed exit. <!-- pragma: allowlist secret -->
+Use this skill before any `deslicer` invocation: install, login, inventory, change plans, GDI onboarding, Fleet hosts or apps, advisories, certificates, integrations, or a failed exit. <!-- pragma: allowlist secret -->
 
-Do not use it to approve, deploy, verify, or pass `--yes` on your own. Those need an explicit human instruction in this turn. Repository and CI setup is [deslicer-repo-setup](../../../.agents/skills/deslicer-repo-setup/SKILL.md). A propose/inspect-only handoff is [deslicer-cli-propose-inspect](../../../.agents/skills/deslicer-cli-propose-inspect/SKILL.md). Durable UF file onboarding is [deslicer-gdi](../deslicer-gdi/SKILL.md). Fleet apps, advisories, certificates, and integrations are [deslicer-fleet](../deslicer-fleet/SKILL.md), [deslicer-advisory](../deslicer-advisory/SKILL.md), [deslicer-certificate](../deslicer-certificate/SKILL.md), and [deslicer-integration](../deslicer-integration/SKILL.md). <!-- pragma: allowlist secret -->
+Do not use it to approve, deploy, verify, or pass `--yes` on your own. Those need an explicit human instruction in this turn. Repository and CI setup is [deslicer-repo-setup](../../../.agents/skills/deslicer-repo-setup/SKILL.md). A propose/inspect-only handoff is [deslicer-cli-propose-inspect](../../../.agents/skills/deslicer-cli-propose-inspect/SKILL.md). Durable UF file onboarding is [deslicer-gdi](../deslicer-gdi/SKILL.md). Fleet hosts and apps, advisories, certificates, and integrations are [deslicer-fleet](../deslicer-fleet/SKILL.md), [deslicer-advisory](../deslicer-advisory/SKILL.md), [deslicer-certificate](../deslicer-certificate/SKILL.md), and [deslicer-integration](../deslicer-integration/SKILL.md). <!-- pragma: allowlist secret -->
 
 ## Install and version
 
@@ -173,7 +173,7 @@ deslicer -o json change plan --environment example-prod --target-group example_s
 - Do not print secrets. Placeholders only in examples.
 - Do not use `deslicer agent run` as a stand-in for this loop. <!-- pragma: allowlist secret -->
 - Do not use `deslicer agent run` as a stand-in for `deslicer gdi`. GDI writes (`start`, `resume`, `discover`, `rehearse`, `pilot start`) need an explicit human request. Approval stays with the signed-in owner.
-- Fleet, advisory, and certificate writes (`fleet apps install`, `advisory status|remediate|mitigate`, `certificate deploy-plan`) are dry-run unless `--yes`. Do not pass `--yes` unless the latest message names that action. Reads (`fleet apps list`, `advisory summary`, `certificate list`) are fine. Page Fleet/advisory/certificate lists with `--limit` and `--offset`. Page GDI lists with `--limit` and `--cursor`.
+- Fleet, advisory, and certificate writes (`fleet apps install`, `advisory status|remediate|mitigate`, `certificate deploy-plan`) are dry-run unless `--yes`. Do not pass `--yes` unless the latest message names that action. Reads (`fleet hosts list`, `fleet apps list`, `advisory summary`, `certificate list`) are fine. Page Fleet/advisory/certificate lists with `--limit` and `--offset`. Page GDI lists with `--limit` and `--cursor`.
 
 | Excuse | What to do instead |
 |---|---|

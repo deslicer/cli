@@ -69,6 +69,7 @@ const DEVICE_READS: &[&[&str]] = &[
     &["gdi", "inspect"],
     &["gdi", "list"],
     &["fleet", "apps", "list"],
+    &["fleet", "hosts", "list"],
     &["advisory", "summary"],
     &["certificate", "list"],
     &["integration", "list"],

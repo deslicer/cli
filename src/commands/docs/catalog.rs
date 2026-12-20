@@ -148,8 +148,9 @@ pub const TOPICS: &[Topic] = &[
     Topic {
         id: "fleet",
         aliases: &["fleet-apps", "apps"],
-        title: "Fleet apps",
-        summary: "List fleet apps, registry, Git sources, updates, drift, and draft installs",
+        title: "Fleet apps and hosts",
+        summary:
+            "List fleet apps and hosts, registry, Git sources, updates, drift, and draft installs",
         source_file: "docs/fleet.md",
         dest_file: "fleet.md",
         anchor: None,
