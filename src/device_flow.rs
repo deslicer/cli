@@ -49,6 +49,66 @@ pub async fn login_device_session_with_poll(
     ctx: &Ctx,
     poll: bool,
 ) -> Result<StoredSession, CliError> {
+    let started = match resume_pending_start(ctx)? {
+        Some(started) => started,
+        None => start_device_login(ctx).await?,
+    };
+    persist_pending_start(ctx, &started)?;
+
+    print_device_instructions(&started);
+    maybe_open_browser(ctx, &started);
+
+    if !poll {
+        print_device_pending(ctx, &started);
+        return Err(CliError::AuthPending(device_pending_message()));
+    }
+
+    // Under --no-input / CI with --wait, human instructions are skipped above.
+    // Emit the structured pending payload before polling so agents can surface
+    // the user code / URL while approval is in flight (PR #249 review).
+    if interactive::is_non_interactive() {
+        print_device_pending(ctx, &started);
+    }
+
+    match poll_for_token(ctx, &started).await {
+        Ok(session) => {
+            let _ = crate::pending_device::clear_pending_device_login();
+            Ok(session)
+        }
+        Err(err) => {
+            if matches!(
+                err,
+                CliError::Other(ref message)
+                    if message.contains("expired") || message.contains("denied")
+            ) {
+                let _ = crate::pending_device::clear_pending_device_login();
+            }
+            Err(err)
+        }
+    }
+}
+
+fn resume_pending_start(ctx: &Ctx) -> Result<Option<StartResponse>, CliError> {
+    let Some(pending) = crate::pending_device::load_pending_device_login()? else {
+        return Ok(None);
+    };
+    if !pending.is_active_for(ctx.deslicer_api_url.as_str()) {
+        let _ = crate::pending_device::clear_pending_device_login();
+        return Ok(None);
+    }
+    Ok(Some(StartResponse {
+        device_code: pending.device_code,
+        user_code: pending.user_code,
+        verification_uri: pending.verification_uri,
+        verification_uri_complete: pending.verification_uri_complete,
+        interval: pending.interval,
+        expires_in: pending
+            .expires_at_unix
+            .saturating_sub(crate::pending_device::expires_at_unix(0)),
+    }))
+}
+
+async fn start_device_login(ctx: &Ctx) -> Result<StartResponse, CliError> {
     let start_url = join_api(&ctx.deslicer_api_url, "api/cli/device/start")?;
     crate::http::assert_url_allowed(&start_url)?;
     let http = crate::http::client();
@@ -67,27 +127,22 @@ pub async fn login_device_session_with_poll(
             start_res.status()
         )));
     }
-    let started: StartResponse = start_res
+    start_res
         .json()
         .await
-        .map_err(|e| CliError::Transport(format!("invalid device start JSON: {e}")))?;
+        .map_err(|e| CliError::Transport(format!("invalid device start JSON: {e}")))
+}
 
-    print_device_instructions(&started);
-    maybe_open_browser(ctx, &started);
-
-    if !poll {
-        print_device_pending(ctx, &started);
-        return Err(CliError::AuthPending(device_pending_message()));
-    }
-
-    // Under --no-input / CI with --wait, human instructions are skipped above.
-    // Emit the structured pending payload before polling so agents can surface
-    // the user code / URL while approval is in flight (PR #249 review).
-    if interactive::is_non_interactive() {
-        print_device_pending(ctx, &started);
-    }
-
-    poll_for_token(ctx, &started).await
+fn persist_pending_start(ctx: &Ctx, started: &StartResponse) -> Result<(), CliError> {
+    crate::pending_device::save_pending_device_login(&crate::pending_device::PendingDeviceLogin {
+        device_code: started.device_code.clone(),
+        user_code: started.user_code.clone(),
+        verification_uri: started.verification_uri.clone(),
+        verification_uri_complete: started.verification_uri_complete.clone(),
+        interval: started.interval,
+        expires_at_unix: crate::pending_device::expires_at_unix(started.expires_in.max(1)),
+        deslicer_api_url: ctx.deslicer_api_url.to_string(),
+    })
 }
 
 fn print_device_instructions(started: &StartResponse) {
@@ -241,12 +296,48 @@ mod tests {
     use super::*;
     use crate::cli::LogFormat;
     use serde_json::json;
+    use std::sync::Mutex;
     use url::Url;
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
+    static CONFIG_LOCK: Mutex<()> = Mutex::new(());
+
+    struct ConfigDirGuard {
+        _lock: std::sync::MutexGuard<'static, ()>,
+        previous: Option<String>,
+        dir: std::path::PathBuf,
+    }
+
+    impl ConfigDirGuard {
+        fn new() -> Self {
+            let lock = CONFIG_LOCK.lock().unwrap_or_else(|err| err.into_inner());
+            let dir = std::env::temp_dir()
+                .join(format!("deslicer-pending-device-{}", std::process::id()));
+            let _ = std::fs::create_dir_all(&dir);
+            let previous = std::env::var("DESLICER_CONFIG_DIR").ok();
+            std::env::set_var("DESLICER_CONFIG_DIR", &dir);
+            Self {
+                _lock: lock,
+                previous,
+                dir,
+            }
+        }
+    }
+
+    impl Drop for ConfigDirGuard {
+        fn drop(&mut self) {
+            match &self.previous {
+                Some(value) => std::env::set_var("DESLICER_CONFIG_DIR", value),
+                None => std::env::remove_var("DESLICER_CONFIG_DIR"),
+            }
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
     #[tokio::test]
     async fn login_polls_until_session_token() {
+        let _config = ConfigDirGuard::new();
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path("/api/cli/device/start"))
@@ -329,6 +420,7 @@ mod tests {
 
     #[tokio::test]
     async fn no_wait_prints_pending_and_returns_auth_pending() {
+        let _config = ConfigDirGuard::new();
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path("/api/cli/device/start"))
@@ -355,10 +447,61 @@ mod tests {
         assert!(matches!(err, CliError::AuthPending(_)));
         assert_eq!(err.exit_code(), 4);
         assert!(err.retryable());
+        let pending = crate::pending_device::load_pending_device_login()
+            .unwrap()
+            .expect("pending stored");
+        assert_eq!(pending.user_code, "ABCD-EFGH");
+        assert!(pending.is_active_for(ctx.deslicer_api_url.as_str()));
+    }
+
+    #[tokio::test]
+    async fn wait_resumes_stored_pending_code_without_starting_again() {
+        let _config = ConfigDirGuard::new();
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/cli/device/start"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "device_code": "devcode1234567890abcd",
+                "user_code": "ABCD-EFGH",
+                "verification_uri": "https://app.deslicer.ai/dashboard/cli-auth",
+                "verification_uri_complete": "https://app.deslicer.ai/dashboard/cli-auth?user_code=ABCD-EFGH",
+                "interval": 1,
+                "expires_in": 60
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/cli/device/token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "cli_session_token": format!("dslcli_{}", "ef".repeat(32)),
+                "expires_at": "2099-01-01T00:00:00.000Z",
+                "tenant_id": "tenant-1",
+                "display_name": "Ada"
+            })))
+            .mount(&server)
+            .await;
+
+        let ctx = Ctx {
+            deslicer_api_url: Url::parse(&format!("{}/", server.uri())).unwrap(),
+            observer_api_url: None,
+            ci_override: None,
+            log_format: LogFormat::Json,
+        };
+        let pending = login_device_session_with_poll(&ctx, false)
+            .await
+            .expect_err("pending");
+        assert!(matches!(pending, CliError::AuthPending(_)));
+        let session = login_device_session_with_poll(&ctx, true).await.unwrap();
+        assert_eq!(session.display_name, "Ada");
+        assert!(crate::pending_device::load_pending_device_login()
+            .unwrap()
+            .is_none());
     }
 
     #[tokio::test]
     async fn login_persists_tenant_slug_from_token() {
+        let _config = ConfigDirGuard::new();
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path("/api/cli/device/start"))

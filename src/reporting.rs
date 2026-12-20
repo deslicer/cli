@@ -262,6 +262,7 @@ pub fn cli_error_next_command(err: &CliError) -> Option<&'static str> {
         CliError::PlanNotFound(_) => Some("deslicer change list"),
         // Plan id is not always known on the wire error; leave null (no placeholders).
         CliError::HumanApprovalRequired(_) => None,
+        CliError::InvalidInput(msg) if msg.contains("gdi list") => Some("deslicer gdi list"),
         CliError::InvalidInput(msg) if msg.contains("unknown docs topic") => Some("deslicer docs"),
         CliError::InvalidInput(msg) if msg.contains("completion prints a shell script") => {
             Some("deslicer completion bash")
@@ -491,14 +492,19 @@ pub fn emit_clap_error(format: LogFormat, err: &clap::Error) -> i32 {
     }
     match format {
         LogFormat::Json => {
-            let message = redact_secrets(&err.to_string());
+            let mut message = redact_secrets(&err.to_string());
+            let example = crate::commands::gdi::missing_flag_example(&message);
+            if let Some(example) = example {
+                message.push('\n');
+                message.push_str(example);
+            }
             let details = json!({});
             write_stderr_line(
                 &serde_json::to_string(&error_envelope(ErrorEnvelope {
                     code: "usage.invalid",
                     kind: "usage",
                     message,
-                    hint: None,
+                    hint: example,
                     next_command: None,
                     retryable: false,
                     exit_code: 2,
@@ -511,6 +517,9 @@ pub fn emit_clap_error(format: LogFormat, err: &clap::Error) -> i32 {
             // clap writes help/usage to stdout; a closed pipe must not panic (agents use head/jq).
             if let Err(print_err) = ignore_broken_pipe(err.print()) {
                 write_stderr_line(&format!("clap error print failed: {print_err}"));
+            }
+            if let Some(example) = crate::commands::gdi::missing_flag_example(&err.to_string()) {
+                write_stderr_line(example);
             }
         }
     }

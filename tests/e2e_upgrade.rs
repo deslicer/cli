@@ -11,6 +11,9 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const SH1: &str = "11111111-1111-4111-8111-111111111111";
 const SH2: &str = "22222222-2222-4222-8222-222222222222";
+/// Observer row ids (`hosts.id`). Package APIs key hosts by this, not `host_id`.
+const ROW1: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const ROW2: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const PLAN: &str = "0e4f8a34-1111-4222-8333-444455556666";
 
 async fn run(dir: &Path, observer: &str, args: &[&str]) -> Output {
@@ -47,8 +50,8 @@ async fn observer() -> MockServer {
     Mock::given(method("GET"))
         .and(path("/api/v1/hosts"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([
-            {"id": "r1", "host_id": SH1, "hostname": "sh1"},
-            {"id": "r2", "host_id": SH2, "hostname": "sh2"}
+            {"id": ROW1, "host_id": SH1, "hostname": "sh1"},
+            {"id": ROW2, "host_id": SH2, "hostname": "sh2"}
         ])))
         .mount(&server)
         .await;
@@ -81,7 +84,7 @@ const ROLLING: &[&str] = &[
 fn rolling_body() -> Value {
     json!({
         "family": "upgrade_rolling_clusters",
-        "host_ids": [SH1, SH2],
+        "host_ids": [ROW1, ROW2],
         "to_version": "9.4.1",
         "captain_hostname": "sh1",
         "enabled_role_groups": ["searchhead"]
@@ -93,7 +96,7 @@ async fn readiness_is_read_only_and_resolves_hostname() {
     let server = observer().await;
     Mock::given(method("POST"))
         .and(path("/api/v1/splunk-packages/bootstrap/evaluate"))
-        .and(body_json(json!({"host_id": SH1})))
+        .and(body_json(json!({"host_id": ROW1})))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "path": "upgrade", "needs_readiness_plan": false, "reasons": [],
             "pin_version": "9.4.1", "installed_version": "9.2.0",
@@ -117,7 +120,7 @@ async fn readiness_is_read_only_and_resolves_hostname() {
         String::from_utf8_lossy(&out.stderr)
     );
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(v["host_id"], SH1);
+    assert_eq!(v["host_id"], ROW1);
     assert_eq!(v["readiness"]["captain_stability"], "flapping");
 
     let out = run(
@@ -139,7 +142,7 @@ async fn preview_and_deprecated_status_alias() {
             "family": "upgrade_rolling_clusters", "catalog_revision": "r1",
             "applied_overlay_ids": [], "to_version": "9.4.1", "publishable_wave_index": 0,
             "waves": [{"wave_index": 0, "step_id": "searchhead", "host_scope": "shc",
-                       "serial_policy": "serial", "host_ids": [SH1, SH2],
+                       "serial_policy": "serial", "host_ids": [ROW1, ROW2],
                        "sub_batch_count": 2, "publishable": true, "outcome": "pending"}]
         })))
         .expect(2)
@@ -174,7 +177,8 @@ async fn plan_prints_plan_id_and_next_step() {
     Mock::given(method("GET"))
         .and(path("/api/v1/hosts"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([
-            {"host_id": SH1, "hostname": "sh1"}, {"host_id": SH2, "hostname": "sh2"}
+            {"id": ROW1, "host_id": SH1, "hostname": "sh1"},
+            {"id": ROW2, "host_id": SH2, "hostname": "sh2"}
         ])))
         .mount(&server)
         .await;
@@ -184,7 +188,7 @@ async fn plan_prints_plan_id_and_next_step() {
         .respond_with(ResponseTemplate::new(202).set_body_json(json!({
             "plan_id": PLAN, "family": "upgrade_rolling_clusters", "catalog_revision": "r1",
             "applied_overlay_ids": [], "phase_group_ids": ["g"], "phase_ids": ["a", "b"],
-            "host_ids": [SH1, SH2], "filename": "splunk-9.4.1.tgz", "sha256": "ab",
+            "host_ids": [ROW1, ROW2], "filename": "splunk-9.4.1.tgz", "sha256": "ab",
             "staged_path": "/opt/x", "to_version": "9.4.1"
         })))
         .expect(2)

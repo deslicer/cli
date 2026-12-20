@@ -10,8 +10,14 @@ pub mod status;
 pub mod whoami;
 
 #[derive(Subcommand)]
+#[command(verbatim_doc_comment)]
 pub enum AuthCmd {
     /// Exchange CI OIDC or start device login and store credentials for later commands.
+    ///
+    /// Examples:
+    ///   deslicer -o json --no-input auth login --no-wait
+    ///   deslicer -o json --no-input auth login --wait
+    #[command(verbatim_doc_comment)]
     Login(login::Args),
     /// Clear the stored device session (environment tokens are unchanged).
     Logout(logout::Args),

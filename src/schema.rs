@@ -106,6 +106,8 @@ struct SchemaCommand {
     positionals: Vec<SchemaPositional>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     subcommands: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    examples: Vec<String>,
 }
 
 /// Build the full schema document (or a filtered view when `command` is set).
@@ -373,7 +375,40 @@ fn describe_command(cmd: &Command, path: &str) -> SchemaCommand {
         flags,
         positionals,
         subcommands,
+        examples: examples_from_long_about(cmd),
     }
+}
+
+fn examples_from_long_about(cmd: &Command) -> Vec<String> {
+    let Some(long) = cmd.get_long_about() else {
+        return Vec::new();
+    };
+    let text = long.to_string();
+    let Some((_, rest)) = text.split_once("Examples:") else {
+        return Vec::new();
+    };
+    rest.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .flat_map(split_flattened_examples)
+        .collect()
+}
+
+fn split_flattened_examples(line: &str) -> Vec<String> {
+    if !line.contains(" deslicer ") {
+        return vec![line.to_string()];
+    }
+    let mut examples = Vec::new();
+    let mut rest = line;
+    while let Some(idx) = rest.get(1..).and_then(|tail| tail.find(" deslicer ")) {
+        let cut = idx + 1;
+        examples.push(rest[..cut].trim().to_string());
+        rest = rest[cut..].trim_start();
+    }
+    if !rest.is_empty() {
+        examples.push(rest.to_string());
+    }
+    examples
 }
 
 fn collect_flags(cmd: &Command, globals_only: bool) -> Vec<SchemaFlag> {
@@ -459,7 +494,13 @@ fn collect_args(
             let vals: Vec<String> = arg
                 .get_possible_values()
                 .iter()
-                .map(|v| v.get_name().to_string())
+                .flat_map(|v| {
+                    std::iter::once(v.get_name().to_string()).chain(
+                        v.get_name_and_aliases()
+                            .skip(1)
+                            .map(|alias| alias.to_string()),
+                    )
+                })
                 .collect();
             if vals.is_empty() {
                 None
@@ -544,6 +585,19 @@ fn is_mutating_path(path: &str) -> bool {
         "org settings execution",
         "agent clone",
         "agent run",
+        "gdi start",
+        "gdi resume",
+        "gdi discover",
+        "gdi rehearse",
+        "gdi pilot start",
+        "fleet apps install",
+        "advisory status",
+        "advisory remediate",
+        "advisory mitigate",
+        "certificate deploy-plan",
+        "integration enable",
+        "integration disable",
+        "integration add",
         "init",
         "repo bootstrap",
         "repo refresh",
@@ -582,6 +636,65 @@ mod tests {
             .unwrap();
         assert_eq!(plan["mutating"], true);
         assert_eq!(plan["requires_yes"], false);
+        let gdi_start = commands
+            .iter()
+            .find(|c| c["path"] == "gdi start")
+            .expect("gdi start");
+        assert_eq!(gdi_start["mutating"], true);
+        assert_eq!(gdi_start["requires_yes"], false);
+        let fleet_install = commands
+            .iter()
+            .find(|c| c["path"] == "fleet apps install")
+            .expect("fleet apps install");
+        assert_eq!(fleet_install["mutating"], true);
+        assert_eq!(fleet_install["requires_yes"], true);
+        let advisory_preview = commands
+            .iter()
+            .find(|c| c["path"] == "advisory remediate-preview")
+            .expect("advisory remediate-preview");
+        assert_eq!(advisory_preview["mutating"], false);
+        let cert_plan = commands
+            .iter()
+            .find(|c| c["path"] == "certificate deploy-plan")
+            .expect("certificate deploy-plan");
+        assert_eq!(cert_plan["mutating"], true);
+        assert_eq!(cert_plan["requires_yes"], true);
+        let integration_enable = commands
+            .iter()
+            .find(|c| c["path"] == "integration enable")
+            .expect("integration enable");
+        assert_eq!(integration_enable["mutating"], true);
+        assert_eq!(integration_enable["requires_yes"], true);
+        let examples = gdi_start["examples"]
+            .as_array()
+            .expect("gdi start examples");
+        assert!(
+            examples.iter().any(|e| e
+                .as_str()
+                .is_some_and(|s| s.contains("gdi start --environment"))),
+            "{examples:?}"
+        );
+        let parser = gdi_start["flags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["name"] == "--parser")
+            .expect("--parser");
+        let values = parser["enum"].as_array().expect("parser enum");
+        assert!(values.iter().any(|v| v == "heavy-forwarder"), "{values:?}");
+        assert!(values.iter().any(|v| v == "heavy_forwarder"), "{values:?}");
+        let gdi_list = commands
+            .iter()
+            .find(|c| c["path"] == "gdi list")
+            .expect("gdi list");
+        let list_examples = gdi_list["examples"].as_array().expect("gdi list examples");
+        assert_eq!(list_examples.len(), 2, "{list_examples:?}");
+        assert!(
+            list_examples
+                .iter()
+                .any(|e| e.as_str() == Some("deslicer gdi list --limit 20 --cursor 20")),
+            "{list_examples:?}"
+        );
     }
 
     #[test]

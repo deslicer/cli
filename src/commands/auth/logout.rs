@@ -10,7 +10,10 @@ use crate::Ctx;
 pub struct Args {}
 
 pub async fn run(ctx: Ctx, _args: Args) -> i32 {
-    match CompositeTokenStore::default_store().and_then(|store| store.clear()) {
+    match CompositeTokenStore::default_store()
+        .and_then(|store| store.clear())
+        .and_then(|()| crate::pending_device::clear_pending_device_login())
+    {
         Ok(()) => {
             print_output(
                 ctx.log_format,

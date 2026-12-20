@@ -45,6 +45,11 @@ Splunk writes also live under `change`. The older path still works and warns:
 - **Inventory apps:** `inventory apps` lists; `inventory apps adopt` / `change app adopt` writes.
 - **Environment mappings:** `environment mapping list|set|adopt`. Writes are dry-run unless `--yes`.
 - **Agent clone:** `agent clone` (dry-run unless `--yes`).
+- **GDI onboarding:** `gdi inspect|list|start|status|resume|discover|rehearse` and `gdi pilot start|status`. Device session. See [gdi.md](gdi.md).
+- **Fleet:** `fleet hosts list|show|status|shc` and `fleet apps list|registry list|git list|git repos|updates|drift|install`. Device session. Install is dry-run unless `--yes` and never approves or deploys. See [fleet.md](fleet.md).
+- **Security advisories:** `advisory summary|list|catalog|show|host|status|remediate-preview|remediate|mitigate`. Writes are dry-run unless `--yes`. See [advisories.md](advisories.md).
+- **Certificates:** `certificate list|observed|expiring|show|deploy-preview|deploy-plan`. Deploy-plan is dry-run unless `--yes` and never issues or deploys. See [certificates.md](certificates.md).
+- **Integrations:** `integration list|show|tools|templates|validate|gdi|enable|disable|add`. Device session. Writes are dry-run unless `--yes`. Secrets stay in the UI. See [integrations.md](integrations.md).
 - **Registry plans:** `change plan --from-registry <app>@<version> --target-group <group>`.
 - **Repo readiness:** `repo bootstrap --check --installation <id>` (optional `--dir`, `--repo-id`). Create stays dry-run unless `--yes`.
 - **Org, skill, license, catalog, upgrade:** `org roles|teams|switch|settings`, `skill list|import`, `license status|bind`, `catalog list|show|plan`, `upgrade readiness|preview|plan`.
@@ -63,6 +68,60 @@ List commands accept `--filter` (case-insensitive substring) plus `--limit` / `-
 | `agent logs` | Read the output of a run that is already going |  |
 | `agent resume` | Continue this session's last conversation |  |
 | `agent repl` | Start a conversation. `cli agent` with no subcommand does this |  |
+| `gdi` | Durable GDI file onboarding (device session) |  |
+| `gdi inspect` | Show required intake fields, follow-up actions, and whether the local pilot is advertised |  |
+| `gdi list` | List this session's GDI intake runs so agents can rediscover run ids | paginated |
+| `gdi start` | Start or attach to a durable file-onboarding intake | mutating |
+| `gdi status` | Read one intake run, generation, and receipts |  |
+| `gdi resume` | Attach client IDs to a waiting intake, or recover an interrupted run | mutating |
+| `gdi discover` | Look up a public add-on for a ready intake (stores one decision per generation) | mutating |
+| `gdi rehearse` | Run the labeled synthetic login rehearsal for a ready intake | mutating |
+| `gdi pilot` | Local synthetic pilot worker |  |
+| `gdi pilot start` | Start or attach to the local synthetic pilot for a ready two-client intake | mutating |
+| `gdi pilot status` | Read the local synthetic pilot status and review path |  |
+| `fleet` | Fleet apps, hosts, registry, Git sources, updates, and drift (device session) |  |
+| `fleet apps` | Fleet Splunk apps |  |
+| `fleet apps list` | List observed fleet apps | paginated |
+| `fleet apps registry` | Search the App Registry catalog |  |
+| `fleet apps registry list` | Search registry apps | paginated |
+| `fleet apps git` | List GitHub app sources |  |
+| `fleet apps git list` | List GitHub installations linked to this tenant |  |
+| `fleet apps git repos` | List repositories for one GitHub installation |  |
+| `fleet apps updates` | List registry-bound apps and pins |  |
+| `fleet apps drift` | List app drift findings |  |
+| `fleet apps install` | Draft a registry install plan (dry-run unless --yes). Never approves or deploys. | mutating, dry-run unless --yes |
+| `fleet hosts` | Enrolled fleet hosts, status badges, storage samples, and SHC members |  |
+| `fleet hosts list` | List enrolled fleet hosts with status badges and storage sample time | paginated |
+| `fleet hosts show` | Show one fleet host, including storage sample time |  |
+| `fleet hosts status` | Read one host operational status |  |
+| `fleet hosts shc` | List SHC members and captain observations | paginated |
+| `advisory` | Security advisories (device session) |  |
+| `advisory summary` | Advisory exposure summary |  |
+| `advisory list` | List advisory exposures | paginated |
+| `advisory catalog` | Browse the advisory catalog | paginated |
+| `advisory show` | Show one advisory |  |
+| `advisory host` | List advisories for one host |  |
+| `advisory status` | Update one exposure status (dry-run unless --yes) | mutating, dry-run unless --yes |
+| `advisory remediate-preview` | Preview an advisory remediation target (read-only) |  |
+| `advisory remediate` | Draft an advisory remediation plan (dry-run unless --yes). Never deploys. | mutating, dry-run unless --yes |
+| `advisory mitigate` | Draft an advisory mitigation plan from a JSON file (dry-run unless --yes) | mutating, dry-run unless --yes |
+| `certificate` | Certificate inventory and deploy-plan drafts (device session) |  |
+| `certificate list` | List managed lifecycle certificates | paginated |
+| `certificate observed` | List observed PEM certificates | paginated |
+| `certificate expiring` | List expiring certificates | paginated |
+| `certificate show` | Show one managed certificate |  |
+| `certificate deploy-preview` | Preview certificate deploy-plan change items (read-only) |  |
+| `certificate deploy-plan` | Draft a certificate deploy plan (dry-run unless --yes). Never deploys. | mutating, dry-run unless --yes |
+| `integration` | Tenant integrations: list, validate, tools, and gated enable/disable/add (device session) |  |
+| `integration list` | List configured integrations | paginated |
+| `integration show` | Show one integration |  |
+| `integration tools` | List cached tools for one integration | paginated |
+| `integration templates` | List available integration templates | paginated |
+| `integration validate` | Check that a saved integration can connect |  |
+| `integration gdi` | Show GDI-required integration coverage |  |
+| `integration enable` | Enable an integration (dry-run unless --yes) | mutating, dry-run unless --yes |
+| `integration disable` | Disable an integration (dry-run unless --yes) | mutating, dry-run unless --yes |
+| `integration add` | Add an integration (dry-run unless --yes). Secret and OAuth setup stay in the UI. | mutating, dry-run unless --yes |
 | `app-state` | Fingerprint a Splunk app directory and manage immutable local objects | |
 | `app-state fingerprint` | Hash an app directory | |
 | `app-state publish` | Store immutable objects for an app directory | mutating, dry-run unless --yes |
