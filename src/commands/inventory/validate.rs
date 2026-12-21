@@ -53,7 +53,7 @@ pub async fn run(ctx: Ctx, args: Args) -> i32 {
 async fn run_inner(ctx: &Ctx, args: Args) -> Result<ValidationReport, CliError> {
     let dir = resolve_dir(args.dir.as_deref())?;
     let resolved = resolve_stem(&dir, args.environment.as_deref())?;
-    let path = resolve_env_file(&dir, &resolved.stem).map_err(CliError::Other)?;
+    let path = resolve_env_file(&dir, &resolved.stem).map_err(CliError::InvalidInput)?;
     let content = std::fs::read_to_string(&path)
         .map_err(|err| CliError::Other(format!("read {}: {err}", path.display())))?;
 
@@ -79,7 +79,7 @@ fn resolve_dir(dir: Option<&Path>) -> Result<PathBuf, CliError> {
         .map(Path::to_path_buf)
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
     if !dir.is_dir() {
-        return Err(CliError::Other(format!(
+        return Err(CliError::InvalidInput(format!(
             "--dir {} is not a directory",
             dir.display()
         )));

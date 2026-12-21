@@ -312,7 +312,11 @@ pub fn emit_plan_status(
 ) -> i32 {
     match format {
         crate::cli::LogFormat::Json => {
-            let _ = crate::json_doc::print_success_compact(progress);
+            let mut doc = serde_json::to_value(progress).unwrap_or_else(|_| serde_json::json!({}));
+            if let (Some(obj), Some(plan)) = (doc.as_object_mut(), plan) {
+                obj.insert("status".to_string(), serde_json::json!(plan.status));
+            }
+            let _ = crate::json_doc::print_success_compact(&doc);
         }
         crate::cli::LogFormat::Human => {
             print!("{}", human_plan_status(plan, progress));
