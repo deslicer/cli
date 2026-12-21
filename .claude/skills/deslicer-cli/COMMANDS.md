@@ -1,6 +1,6 @@
 # Deslicer CLI command index
 
-Generated from `deslicer schema` (120 commands, schema_version 1). Required arguments and summaries come from that document. `write` means the command changes tenant or local state. `--yes` is required only where the yes column says yes. A group row is not a command; pick a subcommand.
+Generated from `deslicer schema` (174 commands, schema_version 1). Required arguments and summaries come from that document. `write` means the command changes tenant or local state. `--yes` is required only where the yes column says yes. A group row is not a command; pick a subcommand.
 
 Schema corrections, applied in this index:
 
@@ -133,3 +133,57 @@ Ops column is a read-only probe of https://ops.deslicer.show with a device sessi
 | `app-state fingerprint` | read | no | --dir | not probed | Hash an app directory. Does not write |
 | `app-state publish` | write | yes | --dir, --store | not probed | Store immutable objects for an app directory (dry-run unless --yes) |
 | `app-state fetch` | write | yes | --store, --digest | not probed | Read one object back by digest (dry-run unless --yes and --output) |
+| `gdi` | group | no | — | not probed | Durable GDI file onboarding (device session) |
+| `gdi inspect` | read | no | — | not probed | Show required intake fields, follow-up actions, and whether the local pilot is advertised |
+| `gdi list` | read | no | — | not probed | List this session's GDI intake runs so agents can rediscover run ids |
+| `gdi start` | write | no | --environment, --index, --sourcetype, --path, --server-class, --parser, --revision | not probed | Start or attach to a durable file-onboarding intake |
+| `gdi status` | read | no | --run-id | not probed | Read one intake run, generation, and receipts |
+| `gdi resume` | write | no | --run-id, --client | not probed | Attach client IDs to a waiting intake, or recover an interrupted run |
+| `gdi discover` | write | no | --run-id, --query | not probed | Look up a public add-on for a ready intake (stores one decision per generation) |
+| `gdi rehearse` | write | no | --run-id | not probed | Run the labeled synthetic login rehearsal for a ready intake |
+| `gdi pilot` | group | no | — | not probed | Local synthetic pilot worker |
+| `gdi pilot start` | write | no | --run-id | not probed | Start or attach to the local synthetic pilot for a ready two-client intake |
+| `gdi pilot status` | read | no | --run-id | not probed | Read the local synthetic pilot status and review path |
+| `fleet` | group | no | — | not probed | Fleet apps, hosts, registry, Git sources, updates, and drift (device session) |
+| `fleet apps` | group | no | — | not probed | Fleet Splunk apps |
+| `fleet apps list` | read | no | — | not probed | List observed fleet apps |
+| `fleet apps registry` | group | no | — | not probed | Search the App Registry catalog |
+| `fleet apps registry list` | read | no | — | not probed | Search registry apps |
+| `fleet apps git` | group | no | — | not probed | List GitHub app sources |
+| `fleet apps git list` | read | no | — | not probed | List GitHub installations linked to this tenant |
+| `fleet apps git repos` | read | no | --installation | not probed | List repositories for one GitHub installation |
+| `fleet apps updates` | read | no | — | not probed | List registry-bound apps and pins |
+| `fleet apps drift` | read | no | — | not probed | List app drift findings |
+| `fleet apps install` | write | yes | --group, --app, --artifact, --scope, --version | not probed | Draft a registry install plan (dry-run unless --yes). Never approves or deploys. |
+| `fleet hosts` | group | no | — | not probed | Enrolled fleet hosts, status badges, storage samples, and SHC members |
+| `fleet hosts list` | read | no | — | not probed | List enrolled fleet hosts with status badges and storage sample time |
+| `fleet hosts show` | read | no | --host-id | not probed | Show one fleet host, including storage sample time |
+| `fleet hosts status` | read | no | --host-id | not probed | Read one host operational status |
+| `fleet hosts shc` | read | no | — | not probed | List SHC members and captain observations |
+| `advisory` | group | no | — | not probed | Security advisories: catalog, exposures, and gated drafts (device session) |
+| `advisory summary` | read | no | — | not probed | Advisory exposure summary |
+| `advisory list` | read | no | — | not probed | List advisory exposures |
+| `advisory catalog` | read | no | — | not probed | Browse the advisory catalog |
+| `advisory show` | read | no | --svd | not probed | Show one advisory |
+| `advisory host` | read | no | --host | not probed | List advisories for one host |
+| `advisory status` | write | yes | --exposure, --status | not probed | Update one exposure status (dry-run unless --yes) |
+| `advisory remediate-preview` | read | no | --svd | not probed | Preview an advisory remediation target (read-only) |
+| `advisory remediate` | write | yes | --svd, --package-sha256, --preview-token | not probed | Draft an advisory remediation plan (dry-run unless --yes). Never deploys. |
+| `advisory mitigate` | write | yes | --file | not probed | Draft an advisory mitigation plan from a JSON file (dry-run unless --yes) |
+| `certificate` | group | no | — | not probed | Certificate inventory and deploy-plan drafts (device session) |
+| `certificate list` | read | no | — | not probed | List managed lifecycle certificates |
+| `certificate observed` | read | no | — | not probed | List observed PEM certificates |
+| `certificate expiring` | read | no | — | not probed | List expiring certificates |
+| `certificate show` | read | no | --id | not probed | Show one managed certificate |
+| `certificate deploy-preview` | read | no | --id | not probed | Preview certificate deploy-plan change items (read-only) |
+| `certificate deploy-plan` | write | yes | --id | not probed | Draft a certificate deploy plan (dry-run unless --yes). Never deploys. |
+| `integration` | group | no | — | not probed | Tenant integrations: list, validate, tools, and gated enable/disable/add (device session) |
+| `integration list` | read | no | — | not probed | List configured integrations |
+| `integration show` | read | no | --id | not probed | Show one integration |
+| `integration tools` | read | no | --id | not probed | List cached tools for one integration |
+| `integration templates` | read | no | — | not probed | List available integration templates |
+| `integration validate` | read | no | --id | not probed | Check that a saved integration can connect |
+| `integration gdi` | read | no | — | not probed | Show GDI-required integration coverage |
+| `integration enable` | write | yes | --id | not probed | Enable an integration (dry-run unless --yes) |
+| `integration disable` | write | yes | --id | not probed | Disable an integration (dry-run unless --yes) |
+| `integration add` | write | yes | --template | not probed | Add an integration (dry-run unless --yes). Secret and OAuth setup stay in the UI. |
