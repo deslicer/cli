@@ -45,6 +45,10 @@ even though exit **4** is the auth class; agents may poll.
 - **2** covers clap usage errors, including bare groups with no subcommand
   (`deslicer change`, `cloud stack`, …). Clap may still print help; the process <!-- pragma: allowlist secret -->
   exits 2. Explicit `--help` / `--version` stay exit 0.
+- Exact Observer HTTP 403 entitlement denials remain non-retryable exit **1**
+  with actionable, redacted JSON codes `entitlement.detection_as_code_unlicensed`
+  and `entitlement.blocked`. They are not authentication refreshes or human
+  approval requests; verify the entitlement before retrying.
 - **14** is emitted by `change status` when the plan lifecycle is a terminal
   failure (`failed`, `compile_failed`, `rejected`, `expired`), not as a
   `CliError` variant.

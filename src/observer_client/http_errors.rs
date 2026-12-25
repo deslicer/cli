@@ -39,7 +39,11 @@ pub(crate) fn map_observer_error_with_auth(
         // (exit 8). Exit 8 stays on the OIDC/CI-platform path only (issue #263).
         400 => CliError::InvalidInput(message),
         403 => {
-            if mentions_human_approval(body) {
+            if let Some(code) = entitlement_denial_code(body) {
+                // The exact Observer code is authoritative. Never forward its free-text
+                // message or reclassify a denied entitlement as human approval.
+                CliError::Other(code.to_string())
+            } else if mentions_human_approval(body) {
                 CliError::HumanApprovalRequired(message)
             } else if mentions_worker_plane(body) {
                 CliError::Other(worker_plane_message(&message))
@@ -173,6 +177,15 @@ fn is_repo_not_allowlisted_message(message: &str) -> bool {
     .any(|phrase| lowered.contains(phrase))
 }
 
+fn entitlement_denial_code(body: &str) -> Option<&'static str> {
+    let value = serde_json::from_str::<serde_json::Value>(body).ok()?;
+    match value.get("error")?.as_str()? {
+        "splunk_detection_as_code_unlicensed" => Some("splunk_detection_as_code_unlicensed"),
+        "entitlement_blocked" => Some("entitlement_blocked"),
+        _ => None,
+    }
+}
+
 fn forbidden_message(body: &str) -> String {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else {
         return "observer request forbidden (HTTP 403)".to_string();
@@ -249,6 +262,87 @@ pub(crate) fn parse_retry_after_header(headers: &reqwest::header::HeaderMap) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detection_entitlement_denials_are_actionable_and_not_retryable() {
+        let cases = [
+            (
+                "splunk_detection_as_code_unlicensed",
+                "Detection as code requires entitlement.splunk.detection_as_code",
+                "entitlement.detection_as_code_unlicensed",
+            ),
+            (
+                "entitlement_blocked",
+                "Product entitlement is not active",
+                "entitlement.blocked",
+            ),
+            (
+                "entitlement_blocked",
+                "Product entitlement status is unavailable",
+                "entitlement.blocked",
+            ),
+        ];
+        let paths = [
+            "v1/plan",
+            "api/v1/plans/fixture/approve",
+            "api/v1/plans/fixture/execute",
+            "api/v1/plans/fixture/retry",
+            "api/v1/executions/fixture/jobs/fixture/retry",
+        ];
+        for (reason, server_message, expected_code) in cases {
+            for path in paths {
+                for auth in [AuthRejectionKind::Oidc, AuthRejectionKind::ApiToken] {
+                    let body = serde_json::json!({"error": reason, "message": server_message});
+                    let err = map_observer_error_with_auth(
+                        reqwest::StatusCode::FORBIDDEN,
+                        &body.to_string(),
+                        None,
+                        auth,
+                        path,
+                    );
+                    let envelope = crate::reporting::cli_error_json(&err);
+                    let error = &envelope["error"];
+                    assert_eq!(error["code"], expected_code);
+                    assert_eq!(error["kind"], "auth");
+                    assert_eq!(error["message"], reason);
+                    assert!(error["hint"].as_str().is_some_and(|s| !s.is_empty()));
+                    assert!(error["next_command"].is_null());
+                    assert_eq!(error["retryable"], false);
+                    assert_eq!(error["exit_code"], 1);
+                    assert_eq!(err.exit_code(), 1);
+                    assert!(!err.retryable());
+                }
+            }
+        }
+        assert!(!is_retryable_status(reqwest::StatusCode::FORBIDDEN));
+    }
+
+    #[test]
+    fn exact_entitlement_code_takes_precedence_over_untrusted_message() {
+        for (reason, expected_code) in [
+            (
+                "splunk_detection_as_code_unlicensed",
+                "entitlement.detection_as_code_unlicensed",
+            ),
+            ("entitlement_blocked", "entitlement.blocked"),
+        ] {
+            let body = serde_json::json!({
+                "error": reason,
+                "message": "reviewer environment fixture-private-marker"
+            });
+            let err = map_observer_error_with_auth(
+                reqwest::StatusCode::FORBIDDEN,
+                &body.to_string(),
+                None,
+                AuthRejectionKind::Oidc,
+                "api/v1/plans/fixture/approve",
+            );
+            let envelope = crate::reporting::cli_error_json(&err);
+            assert_eq!(envelope["error"]["code"], expected_code);
+            assert_eq!(err.exit_code(), 1);
+            assert!(!envelope.to_string().contains("fixture-private-marker"));
+        }
+    }
 
     #[test]
     fn explicit_repo_allowlist_code_maps_to_repo_not_allowlisted() {

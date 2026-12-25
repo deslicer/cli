@@ -423,6 +423,61 @@ async fn client_progress_parses_real_shape() {
 }
 
 #[tokio::test]
+async fn client_entitlement_403_stops_plan_and_execution_requests_without_retry() {
+    for (reason, code) in [
+        (
+            "splunk_detection_as_code_unlicensed",
+            "entitlement.detection_as_code_unlicensed",
+        ),
+        ("entitlement_blocked", "entitlement.blocked"),
+    ] {
+        let server = MockServer::start().await;
+        for (verb, route) in [
+            ("POST", "/api/v1/plans"),
+            ("GET", "/api/v1/plans/plan-x"),
+            ("POST", "/api/v1/plans/plan-x/approve"),
+            ("POST", "/api/v1/plans/plan-x/execute"),
+            ("POST", "/api/v1/plans/plan-x/retry"),
+        ] {
+            Mock::given(method(verb))
+                .and(path(route))
+                .respond_with(ResponseTemplate::new(403).set_body_json(serde_json::json!({
+                    "error": reason,
+                    "message": "reviewer environment fixture-private-marker"
+                })))
+                .expect(1)
+                .mount(&server)
+                .await;
+        }
+        let base = url::Url::parse(&format!("{}/", server.uri())).unwrap();
+        let client = Client::new(base, "fixture-token".to_string()).with_api_token_auth();
+        let errors = [
+            client
+                .create_plan_from_git(
+                    "https://example.invalid/fixture/repo",
+                    "0123456789abcdef0123456789abcdef01234567",
+                    "fixture-group",
+                    None,
+                )
+                .await
+                .unwrap_err(),
+            client.get_plan("plan-x").await.unwrap_err(),
+            client.approve("plan-x").await.unwrap_err(),
+            client.execute("plan-x").await.unwrap_err(),
+            client.retry_plan("plan-x").await.unwrap_err(),
+        ];
+        for err in errors {
+            let envelope = deslicer_cli::reporting::cli_error_json(&err);
+            assert_eq!(envelope["error"]["code"], code);
+            assert_eq!(err.exit_code(), 1);
+            assert!(!err.retryable());
+            assert!(!envelope.to_string().contains("fixture-private-marker"));
+        }
+        server.verify().await;
+    }
+}
+
+#[tokio::test]
 async fn client_approve_mfa_403_maps_to_exit_12() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
