@@ -206,6 +206,14 @@ pub fn cli_error_kind(err: &CliError) -> &'static str {
         | CliError::ValidationTimeout
         | CliError::ValidationUnavailable
         | CliError::ValidationReportMissing(_) => "validation",
+        CliError::Other(msg)
+            if matches!(
+                msg.as_str(),
+                "splunk_detection_as_code_unlicensed" | "entitlement_blocked"
+            ) =>
+        {
+            "auth"
+        }
         CliError::Other(msg) if msg.contains("not logged in") || msg.contains("OIDC") => "auth",
         CliError::Other(_) => "error",
     }
@@ -237,6 +245,10 @@ pub fn cli_error_code(err: &CliError) -> &'static str {
         CliError::ValidationTimeout => "validation.timeout",
         CliError::ValidationUnavailable => "validation.unavailable",
         CliError::ValidationReportMissing(_) => "validation.report_missing",
+        CliError::Other(msg) if msg == "splunk_detection_as_code_unlicensed" => {
+            "entitlement.detection_as_code_unlicensed"
+        }
+        CliError::Other(msg) if msg == "entitlement_blocked" => "entitlement.blocked",
         CliError::Other(msg) if msg.contains("not logged in") => "auth.not_logged_in",
         CliError::Other(msg) if msg.contains("OIDC") => "auth.oidc",
         CliError::Other(_) => "error.other",
@@ -276,6 +288,12 @@ pub fn cli_error_next_command(err: &CliError) -> Option<&'static str> {
 
 pub fn cli_error_hint(err: &CliError) -> Option<&'static str> {
     match err {
+        CliError::Other(msg) if msg == "splunk_detection_as_code_unlicensed" => Some(
+            "ask an administrator to verify the Detection as Code entitlement for the intended environment before retrying",
+        ),
+        CliError::Other(msg) if msg == "entitlement_blocked" => Some(
+            "ask an administrator to verify the active product entitlement and Observer license status before retrying",
+        ),
         CliError::Other(msg) if msg.contains("without a TTY") => {
             Some("set OBSERVER_API_URL and DESLICER_API_TOKEN, or run auth login from a TTY")
         }
